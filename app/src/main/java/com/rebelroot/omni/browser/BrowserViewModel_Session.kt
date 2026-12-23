@@ -272,6 +272,14 @@ internal fun BrowserViewModel.setupTabSessionListeners(tab: TabState, context: C
                 }
             }
 
+            // Auto-grant persistent storage for installed PWAs / Web Apps
+            if (permission.permission == GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE) {
+                if (isPwaMode) {
+                    Log.i(TAG, "Auto-granting PERMISSION_PERSISTENT_STORAGE for PWA: ${permission.uri}")
+                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                }
+            }
+
             val permissionTypeStr = when (permission.permission) {
                 GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "location"              // 0
                 GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "notifications" // 1
@@ -1350,8 +1358,11 @@ internal fun BrowserViewModel.setupTabSessionListeners(tab: TabState, context: C
                         // Per-site always-allow: launch directly
                         Log.i(TAG, "✅ onLoadRequest: Launching custom scheme (sitePerm=allow): $uri")
                         try {
+                            val isWeb3OrWalletScheme = uri.startsWith("wc:") || uri.startsWith("ethereum:") || uri.startsWith("solana:") || uri.startsWith("metamask:") || uri.startsWith("trust:")
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                if (!isWeb3OrWalletScheme) {
+                                    addCategory(Intent.CATEGORY_BROWSABLE)
+                                }
                             }
                             context.startActivity(intent)
                         } catch (e: Exception) {
@@ -1804,8 +1815,11 @@ internal fun getNativeAppHandlers(context: Context, uri: String): List<android.c
         val parsedUri = Uri.parse(uri)
         val scheme = parsedUri.scheme?.lowercase() ?: return emptyList()
 
+        val isWeb3OrWalletScheme = scheme == "wc" || scheme == "ethereum" || scheme == "solana" || scheme == "metamask" || scheme == "trust"
         val intent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
+            if (!isWeb3OrWalletScheme) {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
         }
         val pm = context.packageManager
 

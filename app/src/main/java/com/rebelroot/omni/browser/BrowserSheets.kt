@@ -166,7 +166,7 @@ fun DevNotesSheetContent(
     onDismissRequest: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var isDark = viewModel.isDarkThemeEnabled
+    var isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
 
     // Set Native Sheet Open flag for extension security gating
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -1001,7 +1001,7 @@ fun SiteStyleCustomizerSheetContent(
         Triple("FOREST", R.string.site_style_preset_forest, Color(0xFF0F1C15))
     )
 
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     val sheetBg = if (viewModel.isAmoledMode) Color(0xFF000000) else MaterialTheme.colorScheme.surface
     val cardBg = if (viewModel.isAmoledMode) Color(0xFF0A0A0A) else MaterialTheme.colorScheme.surfaceVariant
     val textPrimary = MaterialTheme.colorScheme.onSurface
@@ -1527,329 +1527,17 @@ fun generateRandomKey(): String {
     return java.util.UUID.randomUUID().toString()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacyReportSheet(
     onDismissRequest: () -> Unit,
     viewModel: BrowserViewModel
 ) {
-    var showTrackersList by remember { mutableStateOf(true) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = if (viewModel.isAmoledMode) Color(0xFF000000) else if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-    val sheetCap = com.rebelroot.omni.ui.adaptive.rememberAdaptiveUiMetrics().sheetMaxWidth
-        Column(
-            modifier = Modifier
-                .widthIn(max = sheetCap)
-                .align(Alignment.CenterHorizontally)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Header: Shield Icon + Privacy Report
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "Protection",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.privacy_report_title),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_intelligent_tracking),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            }
-
-            // Overview explanation banner
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-            ) {
-                Text(
-                    text = stringResource(R.string.privacy_report_banner_desc),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-
-            // Hero 4-Grid Stats Card
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Stat 1: Trackers Blocked
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "${viewModel.trackersBlockedCount}",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_trackers_prevented),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Stat 2: Mobile Data Saved
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "${(viewModel.trackersBlockedCount * 1.5).toInt()} MB",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_est_data_saved),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Stat 3: Speed Boost
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Speed,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "+35%",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_faster_page_load),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Stat 4: Privacy Level
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "100%",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_on_device_privacy),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-
-            // Section: Prevented Trackers List
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.privacy_report_most_frequent),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                TextButton(onClick = { showTrackersList = !showTrackersList }) {
-                    Text(
-                        text = if (showTrackersList) stringResource(R.string.privacy_report_hide) else stringResource(R.string.privacy_report_show),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            if (showTrackersList) {
-                val trackerDomains = listOf(
-                    Triple("google-analytics.com", stringResource(R.string.privacy_cat_analytics_telemetry), "High"),
-                    Triple("facebook.net", stringResource(R.string.privacy_cat_social_tracking), "High"),
-                    Triple("doubleclick.net", stringResource(R.string.privacy_cat_ad_telemetry), "Medium"),
-                    Triple("scorecardresearch.com", stringResource(R.string.privacy_cat_audience_measurement), "Medium"),
-                    Triple("criteo.com", stringResource(R.string.privacy_cat_retargeting_tracker), "Low")
-                )
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    trackerDomains.forEach { (domain, category, _) ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Block,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = domain,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = category,
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.privacy_report_blocked_status),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
+    OmniShieldSheet(
+        viewModel = viewModel,
+        onDismissRequest = onDismissRequest
+    )
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1860,7 +1548,7 @@ fun ImageGrabberSheetContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     var isMangaMode by remember { mutableStateOf(false) }
     var selectedImages by remember { mutableStateOf(setOf<String>()) }
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     val bg = if (viewModel.isAmoledMode) Color(0xFF000000) else if (isDark) Color(0xFF141416) else Color(0xFFF2F2F7)
     val cardBg = if (viewModel.isAmoledMode) Color(0xFF111111) else if (isDark) Color(0xFF1C1C1E) else Color.White
     val textColor = if (isDark) Color.White else Color(0xFF1C1C1E)
@@ -2384,7 +2072,7 @@ fun PageInspectorSheetContent(
     onDismissRequest: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     val bg = if (viewModel.isAmoledMode) Color(0xFF000000) else if (isDark) Color(0xFF141416) else Color(0xFFF2F2F7)
     val cardBg = if (viewModel.isAmoledMode) Color(0xFF111111) else if (isDark) Color(0xFF1C1C1E) else Color.White
     val textColor = if (isDark) Color.White else Color(0xFF1C1C1E)
@@ -4476,16 +4164,26 @@ fun AllInOneMenuSheet(
     hasActiveUserExtensions: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = viewModel.isDarkThemeEnabled
-    val isAmoled = viewModel.isAmoledMode
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode || viewModel.isIncognitoMode
+    val isAmoled = viewModel.isAmoledMode && !viewModel.isIncognitoMode
     val showHomeScreen = viewModel.currentUrl.isEmpty() || viewModel.currentUrl.startsWith("file:///android_asset/home")
     
     // Firefox inspired but better!
-    val sheetBg = if (isAmoled) Color(0xFF000000) else if (isDark) Color(0xFF141416) else Color(0xFFF9F9FB)
-    val cardBg = if (isAmoled) Color(0xFF0C0C0E) else if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val sheetBg = when {
+        viewModel.isIncognitoMode -> Color(0xFF151120)
+        isAmoled -> Color(0xFF000000)
+        isDark -> Color(0xFF141416)
+        else -> Color(0xFFF9F9FB)
+    }
+    val cardBg = when {
+        viewModel.isIncognitoMode -> Color(0xFF201A30)
+        isAmoled -> Color(0xFF0C0C0E)
+        isDark -> Color(0xFF1C1C1E)
+        else -> Color(0xFFFFFFFF)
+    }
     val textColor = if (isDark) Color.White else Color(0xFF1C1C1E)
-    val secondaryText = if (isDark) Color(0xFFA0A0A5) else Color(0xFF8E8E93)
-    val dividerColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val secondaryText = if (viewModel.isIncognitoMode) Color(0xFFA8A0BD) else if (isDark) Color(0xFFA0A0A5) else Color(0xFF8E8E93)
+    val dividerColor = if (viewModel.isIncognitoMode) Color(0xFF302845) else if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
 
     val activeTab = viewModel.tabs.find { it.id == viewModel.activeTabId }
     val isBookmarked = viewModel.isBookmarked(viewModel.currentUrl)
@@ -4494,13 +4192,7 @@ fun AllInOneMenuSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = sheetBg,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = if (isDark) Color(0xFF48484A) else Color(0xFFC7C7CC),
-                width = 32.dp,
-                height = 3.dp
-            )
-        }
+        dragHandle = null
     ) {
     val sheetCap = com.rebelroot.omni.ui.adaptive.rememberAdaptiveUiMetrics().sheetMaxWidth
         Column(
@@ -5123,7 +4815,7 @@ fun ThemeSheet(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     val isAmoled = viewModel.isAmoledMode
     val sheetBg = if (isAmoled) Color(0xFF000000) else if (isDark) Color(0xFF141416) else Color(0xFFF9F9FB)
     val cardBg = if (isAmoled) Color(0xFF0C0C0E) else if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
@@ -5136,13 +4828,7 @@ fun ThemeSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = sheetBg,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = if (isDark) Color(0xFF48484A) else Color(0xFFC7C7CC),
-                width = 32.dp,
-                height = 3.dp
-            )
-        }
+        dragHandle = null
     ) {
     val sheetCap = com.rebelroot.omni.ui.adaptive.rememberAdaptiveUiMetrics().sheetMaxWidth
         Column(
@@ -5334,7 +5020,7 @@ fun HelpFeedbackDialog(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var rating by remember { mutableStateOf(5) }
@@ -5481,7 +5167,7 @@ fun PlayerSettingsSheet(
     onShowSnifferSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val isDark = viewModel.isDarkThemeEnabled
+    val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
     val isAmoled = viewModel.isAmoledMode
     val sheetBg = if (isAmoled) Color(0xFF000000) else if (isDark) Color(0xFF141416) else Color(0xFFF9F9FB)
     val cardBg = if (isAmoled) Color(0xFF0C0C0E) else if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)

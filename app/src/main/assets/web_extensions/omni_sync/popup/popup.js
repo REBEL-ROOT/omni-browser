@@ -2464,6 +2464,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const inputInv = document.getElementById("input-invitation");
   const pasteClipBtn = document.getElementById("btn-paste-clip");
   const submitPairBtn = document.getElementById("btn-submit-pair");
+  const discoverBtn = document.getElementById("btn-discover-phone");
   const confirmSasBtn = document.getElementById("btn-confirm-sas");
   const sasCodeEl = document.getElementById("sas-code");
   let currentInvitationJson = "";
@@ -2617,25 +2618,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast("Pair with phone first to import data", "error");
       return;
     }
-    const bmkApi = browserApi?.bookmarks;
-    if (bmkApi?.search) {
-      bmkApi.search({ title: "Omni Phone Bookmarks" }, (results) => {
-        const parentFolderId = "1";
-        if (!results || results.length === 0) {
-          bmkApi.create({
-            parentId: parentFolderId,
-            title: "Omni Phone Bookmarks"
-          }, () => {
-            showToast("Imported bookmarks into 'Omni Phone Bookmarks'", "success");
-            addActivity("Non-destructive import: Created phone sync folder");
-            loadState();
-          });
-        } else {
-          showToast("Phone bookmarks synced in 'Omni Phone Bookmarks'", "success");
-          addActivity("Non-destructive import: Updated phone sync folder");
-          loadState();
-        }
-      });
+    showToast("Importing data from phone...", "success");
+    try {
+      const response = await sendRuntimeMessage({ type: "SYNC_NOW" });
+      if (response && response.success) {
+        const applied = response.appliedRemoteCount || 0;
+        showToast(`Import completed: ${applied} updates received from phone`, "success");
+        addActivity(`Imported phone updates (${applied} changes applied)`);
+      } else {
+        const err = response?.errors?.[0] || response?.error || "Import from phone failed";
+        showToast(err, "error");
+        addActivity(`Import failed: ${err}`);
+      }
+    } catch (err) {
+      showToast(err.message || "Import failed", "error");
+    } finally {
+      await loadState();
     }
   });
   exportPhoneBtn?.addEventListener("click", async () => {
@@ -2645,10 +2643,25 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast("Pair with phone first to export data", "error");
       return;
     }
-    const bmkCount = await countBrowserBookmarks();
-    const tabCount = await countOpenTabs();
-    showToast(`Exported ${bmkCount} bookmarks & ${tabCount} tabs to phone`, "success");
-    addActivity(`Exported ${bmkCount} bookmarks & ${tabCount} tabs to phone`);
+    showToast("Exporting data to phone...", "success");
+    try {
+      const response = await sendRuntimeMessage({ type: "SYNC_NOW" });
+      const bmkCount = await countBrowserBookmarks();
+      const tabCount = await countOpenTabs();
+      if (response && response.success) {
+        const msg = `Exported ${bmkCount} bookmarks & ${tabCount} tabs to phone`;
+        showToast(msg, "success");
+        addActivity(msg);
+      } else {
+        const err = response?.errors?.[0] || response?.error || "Sync to phone failed";
+        showToast(err, "error");
+        addActivity(`Export failed: ${err}`);
+      }
+    } catch (err) {
+      showToast(err.message || "Export failed", "error");
+    } finally {
+      await loadState();
+    }
   });
   exportHtmlBtn?.addEventListener("click", () => {
     const bmkApi = browserApi?.bookmarks;
@@ -2936,6 +2949,71 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast("Failed to parse token. Ensure valid JSON.", "error");
     } finally {
       submitPairBtn.textContent = "Verify & Link";
+    }
+  });
+  discoverBtn?.addEventListener("click", async () => {
+    discoverBtn.disabled = true;
+    showToast("Searching your Wi-Fi for the Omni app...", "success");
+    try {
+      const found = await sendRuntimeMessage({ type: "DISCOVER_PHONE" });
+      if (found && found.success && found.host) {
+        inputInv.value = `${found.host}:${found.port || 8765}`;
+        showToast(`Found ${found.deviceName || "Omni device"} at ${found.host}`, "success");
+        submitPairBtn.click();
+      } else {
+        showToast(found?.error || "No Omni device found on this network.", "error");
+      }
+    } finally {
+      discoverBtn.disabled = false;
+    }
+  });
+  const pwCodeInput = document.getElementById("input-password-code");
+  const sendPwBtn = document.getElementById("btn-send-passwords");
+  const fetchPwBtn = document.getElementById("btn-fetch-passwords");
+  const pwFileInput = document.getElementById("input-passwords-csv");
+  storageGet(["passwordTransferCode"]).then((stored) => {
+    if (pwCodeInput && stored?.passwordTransferCode) pwCodeInput.value = stored.passwordTransferCode;
+  });
+  const resolvePwCode = async () => {
+    const code = pwCodeInput?.value?.trim() || "";
+    if (code) await storageSet({ passwordTransferCode: code });
+    return code;
+  };
+  sendPwBtn?.addEventListener("click", () => pwFileInput?.click());
+  pwFileInput?.addEventListener("change", async () => {
+    const file = pwFileInput.files && pwFileInput.files[0];
+    if (!file) return;
+    try {
+      const csv = await file.text();
+      const code = await resolvePwCode();
+      const res = await sendRuntimeMessage({ type: "IMPORT_PASSWORDS", csv, code });
+      if (res && res.success) {
+        showToast(`Imported ${res.imported} password(s), ${res.duplicates || 0} duplicate(s) skipped`, "success");
+      } else {
+        showToast(res?.message || res?.error || "Password import failed", "error");
+      }
+    } catch (e) {
+      showToast(e?.message || "Could not read the CSV file", "error");
+    } finally {
+      pwFileInput.value = "";
+    }
+  });
+  fetchPwBtn?.addEventListener("click", async () => {
+    const code = await resolvePwCode();
+    const res = await sendRuntimeMessage({ type: "EXPORT_PASSWORDS", code });
+    if (res && res.success && res.csv) {
+      const blob = new Blob([res.csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "omni-passwords.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${res.count} password(s)`, "success");
+    } else {
+      showToast(res?.message || res?.error || "Password export failed", "error");
     }
   });
   confirmSasBtn?.addEventListener("click", async () => {

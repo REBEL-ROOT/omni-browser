@@ -297,9 +297,19 @@ fun MasterPasswordScreen(
                                 }
                             },
                             onUnlockWithPassword = {
+                                val lockoutSec = masterPasswordManager.getRemainingLockoutSeconds()
+                                if (lockoutSec > 0L) {
+                                    errorMessage = "Too many attempts. Try again in ${lockoutSec}s."
+                                    return@UnlockStep
+                                }
                                 val keyBytes = masterPasswordManager.verifyMasterPassword(unlockPassword)
                                 if (keyBytes == null) {
-                                    errorMessage = context.getString(R.string.pm_error_incorrect_password)
+                                    val newLockout = masterPasswordManager.getRemainingLockoutSeconds()
+                                    errorMessage = if (newLockout > 0L) {
+                                        "Too many attempts. Try again in ${newLockout}s."
+                                    } else {
+                                        context.getString(R.string.pm_error_incorrect_password)
+                                    }
                                     return@UnlockStep
                                 }
                                 onUnlockSuccess(keyBytes)

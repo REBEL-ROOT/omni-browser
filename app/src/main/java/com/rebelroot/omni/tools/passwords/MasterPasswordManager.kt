@@ -7,6 +7,7 @@ import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -36,6 +37,10 @@ class MasterPasswordManager(context: Context) {
         private const val DEFAULT_ITERATIONS  = 310_000
         private const val KEY_LENGTH_BITS     = 256
         private const val SALT_LENGTH_BYTES   = 16
+        private const val FAILED_ATTEMPTS_KEY = "pw_failed_attempts"
+        private const val LOCKOUT_UNTIL_KEY   = "pw_lockout_until_ms"
+        private const val MAX_FAILED_ATTEMPTS = 5
+        private const val LOCKOUT_DURATION_MS = 30_000L
 
         fun deriveKey(password: String, salt: ByteArray, iterations: Int): ByteArray {
             val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_LENGTH_BITS)
@@ -77,12 +82,34 @@ class MasterPasswordManager(context: Context) {
         return keyBytes
     }
 
+    fun getRemainingLockoutSeconds(): Long {
+        val lockoutUntil = sharedPreferences.getLong(LOCKOUT_UNTIL_KEY, 0L)
+        val remainingMs = lockoutUntil - System.currentTimeMillis()
+        return if (remainingMs > 0L) ((remainingMs + 999L) / 1000L) else 0L
+    }
+
     fun verifyMasterPassword(password: String): ByteArray? {
+        if (getRemainingLockoutSeconds() > 0L) return null
         val salt       = getSalt()       ?: return null
         val iterations = getIterations() ?: return null
         val expected   = getHash()       ?: return null
         val candidate  = deriveKey(password, salt, iterations)
-        return if (candidate.contentEquals(expected)) candidate else null
+        if (MessageDigest.isEqual(candidate, expected)) {
+            sharedPreferences.edit()
+                .putInt(FAILED_ATTEMPTS_KEY, 0)
+                .putLong(LOCKOUT_UNTIL_KEY, 0L)
+                .apply()
+            return candidate
+        }
+        candidate.fill(0)
+        val attempts = sharedPreferences.getInt(FAILED_ATTEMPTS_KEY, 0) + 1
+        val editor = sharedPreferences.edit().putInt(FAILED_ATTEMPTS_KEY, attempts)
+        if (attempts >= MAX_FAILED_ATTEMPTS) {
+            editor.putLong(LOCKOUT_UNTIL_KEY, System.currentTimeMillis() + LOCKOUT_DURATION_MS)
+            editor.putInt(FAILED_ATTEMPTS_KEY, 0)
+        }
+        editor.apply()
+        return null
     }
 
     // ── Biometric preference ─────────────────────────────────────────────────

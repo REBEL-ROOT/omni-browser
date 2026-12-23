@@ -2,6 +2,25 @@
 
 All notable changes to the Omni Browser project will be documented in this file.
 
+## [1.3.7.0] - 2026-12-24
+
+### Added & Improved
+- **GeckoView 162 Engine Upgrade**: Upgraded to Mozilla GeckoView `162.0.20261214154921` with the latest security, graphics, and scrolling performance improvements.
+- **Redesigned Home Screen & Omni Shield**: Revamped paginated Home Shortcuts, Continue Browsing card, optional seasonal holiday branding (`HomeBrandingAndFestive.kt`), cleaner `OmniShieldSheet`, and paper-textured light/dark splash logos.
+- **Incognito & Chrome Polish**: Fixed Incognito light-mode sheet/nav visibility, polished Split-mode navigation surfaces, and removed the Extensions notification dot.
+- **Omni Sync LAN Discovery & Recovery**: Added `WifiManager.MulticastLock` and subnet interface broadcast discovery, plus bookmark rename/move tracking and MV3 outbox recovery in the bundled `omni_sync` extension.
+- **PWA & Web3 Support**: Initialized PWA mode on launch from Web Apps Hub with persistent storage permission support, and added Web3 wallet deep-link handling (`wc:`, `ethereum:`, `solana:`).
+- **Download UI Performance**: Throttled download progress UI updates to 200 ms intervals for smoother concurrent downloads.
+
+### Security & Privacy
+- **GeckoView Anti-Tracking Enabled**: Enabled `ContentBlocking.AntiTracking` (`DEFAULT | CRYPTOMINING | FINGERPRINTING`), `EtpLevel.DEFAULT`, query-parameter stripping, cookie purging, and live runtime ContentBlocking updates.
+- **Autofill Origin & Injection Hardening**: Replaced substring domain matching with strict domain/subdomain boundary verification and JSON-safe JS credential escaping.
+- **Encrypted Locker PIN & Rate Limiting**: Migrated Private Locker PIN from plaintext `SharedPreferences` to `EncryptedSharedPreferences` (`PBKDF2WithHmacSHA256`, random salt, constant-time compare, 30s lockout after 5 failed attempts; matching lockout added to Master Password unlock). Isolated decrypted temporary files into `cacheDir/locker_decrypted` with filename sanitization.
+- **LAN Sync Server Hardening**: Removed wildcard `Access-Control-Allow-Origin: *`, blocked drive-by `http://`/`https://` cross-origin requests, enforced 4 MB HTTP/WebSocket payload bounds, and rejected dangerous bookmark/tab URI schemes (`javascript:`, `data:`, `file:`, `intent:`).
+- **Downloader, Player, Extensions & Screen Privacy**: Stripped `Cookie`/`Authorization` headers across cross-origin or HTTPS→HTTP download redirects; enforced `MIXED_CONTENT_NEVER_ALLOW` and strict YouTube ID validation in `VideoPlayerScreen`; required `moz-extension://` for extension shortcuts; required `https://` for remote `.xpi` fetching; gated Reader TTS bridge messages; added interactive user prompts for third-party extension updates/optional permissions; and enabled `FLAG_SECURE` in Incognito, Locker, and Password Manager.
+
+---
+
 ## [1.3.2.1] - 2026-09-06
 
 ### Fixed

@@ -81,9 +81,10 @@ object IntentUrlParser {
         val action = intent.action
 
         // Extension home-screen shortcuts carry an explicit marker extra so they can be
-        // distinguished from ordinary moz-extension:// data URIs arriving from other apps.
+        // distinguished from ordinary data URIs, and must strictly target moz-extension://.
         if (action == Intent.ACTION_VIEW &&
             intent.getBooleanExtra(EXTRA_EXTENSION_SHORTCUT, false) &&
+            intent.dataString?.startsWith("moz-extension://", ignoreCase = true) == true &&
             SecurityPolicy.validateIntentUri(intent.dataString)
         ) {
             return intent.dataString

@@ -450,6 +450,12 @@ fun BrowserScreen(
 
     // Tab Switcher states
     var showTabGroupsSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(viewModel.shouldOpenTabsSheetOnLaunch) {
+        if (viewModel.shouldOpenTabsSheetOnLaunch) {
+            viewModel.shouldOpenTabsSheetOnLaunch = false
+            showTabGroupsSheet = true
+        }
+    }
     var showGroupDialog by remember { mutableStateOf(false) }
     var showCreateGroupComposer by remember { mutableStateOf(false) }
     var groupDialogTargetTabId by remember { mutableStateOf<String?>(null) }
@@ -887,6 +893,17 @@ fun BrowserScreen(
             viewModel.isFullscreen = false
             return@BackHandler
         }
+        if (viewModel.isPwaMode) {
+            if (viewModel.canGoBack) {
+                viewModel.goBack()
+            } else if (activity != null) {
+                viewModel.isPwaMode = false
+                viewModel.pwaAppId = null
+                viewModel.pwaAppName = null
+                if (activity.isTaskRoot) activity.finishAndRemoveTask() else activity.finish()
+            }
+            return@BackHandler
+        }
         if (!showHomeScreen) {
             try {
                 viewModel.goBack()
@@ -1218,7 +1235,67 @@ fun BrowserScreen(
                                 }
                             }
                         ) {
-                            if (isTablet) {
+                            if (viewModel.isPwaMode) {
+                                // Dedicated Standalone PWA Top Bar
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                val activity = context as? android.app.Activity
+                                                viewModel.isPwaMode = false
+                                                viewModel.pwaAppId = null
+                                                viewModel.pwaAppName = null
+                                                activity?.finish()
+                                            },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Close Web App", modifier = Modifier.size(20.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = viewModel.pwaAppName ?: activeTab?.title ?: "Web App",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = try { Uri.parse(viewModel.currentUrl).host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { viewModel.reload() }, modifier = Modifier.size(36.dp)) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = "Reload", modifier = Modifier.size(20.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                // Exit standalone PWA mode and view in standard browser
+                                                viewModel.isPwaMode = false
+                                                viewModel.pwaAppId = null
+                                                viewModel.pwaAppName = null
+                                            },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Open in Browser", modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                            } else if (isTablet) {
                                 // Adaptive tablet tab strip — widths computed from the
                                 // available window width (min/max clamped, active tab kept
                                 // in view, "+" always accessible).
@@ -1302,10 +1379,8 @@ fun BrowserScreen(
                                             onOpenHistory = { showMenu = false; onOpenHistory() },
                                             onBurnData = {
                                                 showMenu = false
-                                                coroutineScope.launch {
-                                                    viewModel.burnAllData(context)
-                                                    Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
-                                                }
+                                                Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
+                                                viewModel.burnAllDataAsync(context)
                                             },
                                             onOpenDownloads = { showMenu = false; onOpenDownloads() },
                                             onOpenBookmarks = { showMenu = false; onOpenBookmarks() },
@@ -1338,7 +1413,7 @@ fun BrowserScreen(
                                     isIncognito = viewModel.isIncognitoMode,
                                     isHomeScreen = showHomeScreen
                                 )
-                            } else {
+                            } else if (!viewModel.isPwaMode) {
                                 // Phone Top Bar — show address bar here when position is "Top",
                                 // or All-in-One is enabled AND position is NOT explicitly "Bottom"
                                 if (viewModel.addressBarPosition == "Top" || viewModel.addressBarPosition == "Split" ||
@@ -1378,10 +1453,8 @@ fun BrowserScreen(
                                         onOpenMediaSheet = { showDownloadSheet = true },
                                         onOpenWebApps = onOpenWebApps,
                                         onBurnData = {
-                                            coroutineScope.launch {
-                                                viewModel.burnAllData(context)
-                                                Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
-                                            }
+                                            Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
+                                            viewModel.burnAllDataAsync(context)
                                         },
                                         onShowQrGenerator = { url ->
                                             qrGeneratorUrl = url
@@ -1520,7 +1593,7 @@ fun BrowserScreen(
                         }
                     }
                 }
-                if ((!viewModel.chromeNavBarEnabled || viewModel.addressBarPosition == "Bottom") && viewModel.addressBarPosition != "Top" && viewModel.addressBarPosition != "Split" && !showHomeScreen && !viewModel.isFullscreen) {
+                if (!viewModel.isPwaMode && (!viewModel.chromeNavBarEnabled || viewModel.addressBarPosition == "Bottom") && viewModel.addressBarPosition != "Top" && viewModel.addressBarPosition != "Split" && !showHomeScreen && !viewModel.isFullscreen) {
                     val isBottomNavBarVisible = !viewModel.chromeNavBarEnabled && viewModel.showBottomNavBar && !viewModel.isFullscreen && !isInputFocused && !isHomeSearchFocused
                     Surface(
                         modifier = Modifier
@@ -1584,10 +1657,8 @@ fun BrowserScreen(
                             onOpenMediaSheet = { showDownloadSheet = true },
                             onOpenWebApps = onOpenWebApps,
                             onBurnData = {
-                                coroutineScope.launch {
-                                    viewModel.burnAllData(context)
-                                    Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
-                                }
+                                Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
+                                viewModel.burnAllDataAsync(context)
                             },
                             onShowQrGenerator = { url ->
                                 qrGeneratorUrl = url
@@ -1598,9 +1669,9 @@ fun BrowserScreen(
                     }
                 }
 
-                if ((!viewModel.chromeNavBarEnabled || showHomeScreen) && viewModel.showBottomNavBar && !(showHomeScreen && (viewModel.hideHomeBottomNav || viewModel.homeSearchBarAtBottom)) && !viewModel.isFullscreen && !isInputFocused && !isHomeSearchFocused && !showBrowserRail) {
+                if (!viewModel.isPwaMode && (!viewModel.chromeNavBarEnabled || showHomeScreen) && viewModel.showBottomNavBar && !(showHomeScreen && (viewModel.hideHomeBottomNav || viewModel.homeSearchBarAtBottom)) && !viewModel.isFullscreen && !isInputFocused && !isHomeSearchFocused && !showBrowserRail) {
                     // Flat minimal bottom bar: transparent and seamlessly blended on Home Screen, contoured on Webpages
-                val isDark = viewModel.isDarkThemeEnabled
+                val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
                 // Adaptive: on medium+ widths the 5-button row is width-capped and
                 // centered (no horizontal stretching) with ≥48dp touch targets;
                 // compact keeps the exact phone sizing.
@@ -1608,10 +1679,10 @@ fun BrowserScreen(
                 val adaptiveNavHeight = if (adaptive.atLeastMedium) adaptiveMetrics.navigationBarHeight else (52 * viewModel.bottomNavScale).dp
                 val adaptiveNavTouch = if (adaptive.atLeastMedium) adaptiveMetrics.navigationBarTouchTarget else config.barIconSize + 4.dp
                 val adaptiveHomeNavTouch = if (adaptive.atLeastMedium) adaptiveMetrics.navigationBarTouchTarget else 44.dp
-                val navBg = if (showHomeScreen) Color.Transparent else if (viewModel.isAmoledMode) Color(0xFF000000) else if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-                val navBorder = if (viewModel.isAmoledMode) Color(0xFF1A1A1A) else if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                val navBg = if (showHomeScreen) Color.Transparent else if (viewModel.isAmoledMode && !viewModel.isIncognitoMode) Color(0xFF0C0D10) else if (isDark) Color(0xFF16181D) else Color(0xFFF4F6FA)
+                val navBorder = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
                 val navContent = if (isDark) Color.White else Color(0xFF1C1C1E)
-                val navContentMuted = if (isDark) Color.White.copy(alpha = 0.2f) else Color(0xFF8E8E93)
+                val navContentMuted = if (isDark) Color.White.copy(alpha = 0.34f) else Color(0xFF8E8E93)
 
                 Surface(
                     modifier = Modifier
@@ -2273,14 +2344,12 @@ fun BrowserScreen(
                                             if (geckoView.session != currentSession) {
                                                 try {
                                                     geckoView.setSession(currentSession)
+                                                    currentSession.setActive(true)
                                                 } catch (e: Exception) {
                                                     android.util.Log.w("BrowserScreen", "Failed to setSession in update", e)
                                                 }
+                                                viewModel.setActiveGeckoView(geckoView)
                                             }
-                                            try {
-                                                currentSession.setActive(true)
-                                            } catch (_: Exception) {}
-                                            viewModel.setActiveGeckoView(geckoView)
                                         },
                                         onRelease = { geckoView ->
                                             try {
@@ -2648,7 +2717,7 @@ fun BrowserScreen(
                                     if (viewModel.showScrollButtons && effectiveAlpha > 0.005f) {
                                         val thumbYDp = with(density) { geometry.thumbY.toDp() }
                                         val thumbHDp = with(density) { geometry.thumbHeight.coerceIn(48.dp.toPx(), 120.dp.toPx()).toDp() }
-                                        val isDark = viewModel.isDarkThemeEnabled || viewModel.isAmoledMode
+                                        val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode || viewModel.isAmoledMode
 
                                         Box(
                                             modifier = Modifier
@@ -2734,7 +2803,11 @@ fun BrowserScreen(
                                     onShowCustomizationSheetChange = { showCustomizationSheet = it },
                                     onShowTabGroups = { showTabGroupsSheet = true },
                                     onOpenWallpapers = onOpenWallpapers,
-                                    onShowPlayerSettings = { showPlayerSettingsDialog = true }
+                                    onShowPlayerSettings = { showPlayerSettingsDialog = true },
+                                    onBurnData = {
+                                        Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
+                                        viewModel.burnAllDataAsync(context)
+                                    }
                                 )
                             }
                         }
@@ -7280,6 +7353,65 @@ fun BrowserScreen(
                 )
             }
 
+            viewModel.pendingExtensionPermissionConfirm?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { viewModel.respondToExtensionPermissionConfirm(false) },
+                    modifier = Modifier.widthIn(max = 560.dp),
+                    containerColor = if (viewModel.isAmoledMode) Color(0xFF000000) else MaterialTheme.colorScheme.surface,
+                    title = {
+                        Text(
+                            text = if (pending.isUpdate) "Approve extension update?" else "Grant extension permissions?",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = pending.extensionName ?: pending.extensionId ?: "Unknown extension",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            )
+                            if (pending.permissions.isNotEmpty()) {
+                                Text(
+                                    text = "Requested permissions:",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                pending.permissions.forEach { perm ->
+                                    Text("• $perm", fontSize = 13.sp)
+                                }
+                            }
+                            if (pending.origins.isNotEmpty()) {
+                                Text(
+                                    text = "Sites:",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                pending.origins.forEach { origin ->
+                                    Text("• $origin", fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { viewModel.respondToExtensionPermissionConfirm(true) }) {
+                            Text("Allow", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.respondToExtensionPermissionConfirm(false) }) {
+                            Text("Deny")
+                        }
+                    }
+                )
+            }
+
             // 4d. WebExtension Download confirmation dialog
             viewModel.pendingWebExtensionDownload?.let { downloadPrompt ->
                 WebExtensionDownloadConfirmationDialog(
@@ -7623,10 +7755,8 @@ fun BrowserScreen(
                 },
                 onOpenHistory = onOpenHistory,
                 onBurnData = {
-                    coroutineScope.launch {
-                        viewModel.burnAllData(context)
-                        Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
-                    }
+                    Toast.makeText(context, context.getString(R.string.toast_burn_all), Toast.LENGTH_SHORT).show()
+                    viewModel.burnAllDataAsync(context)
                 },
                 onOpenDownloads = onOpenDownloads,
                 onOpenBookmarks = onOpenBookmarks,
@@ -7710,7 +7840,7 @@ fun BrowserScreen(
         }
 
         if (showQuickToolsSheet) {
-                val isDark = viewModel.isDarkThemeEnabled
+                val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 var lastSwapMs by remember { mutableStateOf(0L) }
                 var isEditingTools by remember { mutableStateOf(false) }
@@ -7718,6 +7848,7 @@ fun BrowserScreen(
                 ModalBottomSheet(
                     onDismissRequest = { showQuickToolsSheet = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    dragHandle = null,
                     containerColor = when {
                         viewModel.isAmoledMode  -> Color(0xFF000000)
                         isDark                  -> Color(0xFF111113)
@@ -8278,7 +8409,7 @@ fun BrowserScreen(
                             end = 16.dp
                         )
                     ) {
-                        val isDark = viewModel.isDarkThemeEnabled
+                        val isDark = viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode
                     val bgColor = if (viewModel.isAmoledMode) Color(0xFF101012) else if (isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
                     val textColor = if (isDark) Color.White else Color(0xFF1C1C1E)
                     val subTextColor = if (isDark) Color(0x99FFFFFF) else Color(0x99000000)

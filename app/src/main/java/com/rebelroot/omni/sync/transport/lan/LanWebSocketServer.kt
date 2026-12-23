@@ -124,6 +124,18 @@ class LanWebSocketServer(
                 line = reader.readLine()
             }
 
+            val requestOrigin = headers["origin"]
+            val allowedExtensionOrigin = requestOrigin?.takeIf { isAllowedExtensionOrigin(it) }
+            if (requestOrigin != null && allowedExtensionOrigin == null) {
+                Log.w(TAG, "Blocked cross-origin LAN request from untrusted origin: $requestOrigin")
+                sendHttpResponse(
+                    socket, output, "403 Forbidden", "application/json; charset=UTF-8",
+                    """{"status":"error","message":"Origin not allowed"}""".toByteArray(StandardCharsets.UTF_8),
+                    allowedOrigin = null
+                )
+                return
+            }
+
             // Check if WebSocket Upgrade request
             val isUpgrade = headers["upgrade"]?.equals("websocket", ignoreCase = true) == true
             val secKey = headers["sec-websocket-key"]
@@ -148,45 +160,35 @@ class LanWebSocketServer(
 
                 handleWebSocketFrames(socket, input, output)
             } else if (firstLine.startsWith("POST /api/sync/exchange")) {
-                // Handle HTTP REST exchange fallback
-                val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                val bodyChars = CharArray(contentLength)
-                var readTotal = 0
-                while (readTotal < contentLength) {
-                    val r = reader.read(bodyChars, readTotal, contentLength - readTotal)
-                    if (r == -1) break
-                    readTotal += r
+                val body = readBoundedBody(reader, headers["content-length"]?.toIntOrNull() ?: 0)
+                if (body == null) {
+                    sendHttpResponse(socket, output, "413 Payload Too Large", "application/json; charset=UTF-8",
+                        """{"status":"error","message":"Payload too large"}""".toByteArray(StandardCharsets.UTF_8), allowedExtensionOrigin)
+                    return
                 }
-                val body = String(bodyChars, 0, readTotal)
                 var exchangedOpIds: List<String> = emptyList()
                 val responseJson = processSyncExchangePayload(body) { exchangedOpIds = it }
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
                 // Peer received the payload; the queued operations can be dropped.
                 storage.acknowledgeOutbox(exchangedOpIds)
             } else if (firstLine.startsWith("POST /api/sync/pair")) {
-                val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                val bodyChars = CharArray(contentLength)
-                var readTotal = 0
-                while (readTotal < contentLength) {
-                    val r = reader.read(bodyChars, readTotal, contentLength - readTotal)
-                    if (r == -1) break
-                    readTotal += r
+                val body = readBoundedBody(reader, headers["content-length"]?.toIntOrNull() ?: 0)
+                if (body == null) {
+                    sendHttpResponse(socket, output, "413 Payload Too Large", "application/json; charset=UTF-8",
+                        """{"status":"error","message":"Payload too large"}""".toByteArray(StandardCharsets.UTF_8), allowedExtensionOrigin)
+                    return
                 }
-                val body = String(bodyChars, 0, readTotal)
                 val responseJson = processPairingPayload(body)
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
             } else if (firstLine.startsWith("POST /api/chat/send")) {
-                val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                val bodyChars = CharArray(contentLength)
-                var readTotal = 0
-                while (readTotal < contentLength) {
-                    val r = reader.read(bodyChars, readTotal, contentLength - readTotal)
-                    if (r == -1) break
-                    readTotal += r
+                val body = readBoundedBody(reader, headers["content-length"]?.toIntOrNull() ?: 0)
+                if (body == null) {
+                    sendHttpResponse(socket, output, "413 Payload Too Large", "application/json; charset=UTF-8",
+                        """{"status":"error","message":"Payload too large"}""".toByteArray(StandardCharsets.UTF_8), allowedExtensionOrigin)
+                    return
                 }
-                val body = String(bodyChars, 0, readTotal)
                 val chatRepo = com.rebelroot.omni.sync.chat.ChatRepository.getInstance(keyManager.deviceId, keyManager.deviceName)
                 val appCtx = com.rebelroot.omni.OmniApplication.appContext
                 chatRepo.onIncomingMessage(appCtx, body)
@@ -196,7 +198,7 @@ class LanWebSocketServer(
                     put("timestamp", System.currentTimeMillis())
                 }.toString()
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
             } else if (firstLine.startsWith("GET /api/chat/messages")) {
                 val chatRepo = com.rebelroot.omni.sync.chat.ChatRepository.getInstance(keyManager.deviceId, keyManager.deviceName)
                 val messagesArray = org.json.JSONArray()
@@ -208,26 +210,23 @@ class LanWebSocketServer(
                     put("messages", messagesArray)
                 }.toString()
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
             } else if (firstLine.startsWith("POST /api/passwords/import")) {
-                val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                val bodyChars = CharArray(contentLength)
-                var readTotal = 0
-                while (readTotal < contentLength) {
-                    val r = reader.read(bodyChars, readTotal, contentLength - readTotal)
-                    if (r == -1) break
-                    readTotal += r
+                val body = readBoundedBody(reader, headers["content-length"]?.toIntOrNull() ?: 0)
+                if (body == null) {
+                    sendHttpResponse(socket, output, "413 Payload Too Large", "application/json; charset=UTF-8",
+                        """{"status":"error","message":"Payload too large"}""".toByteArray(StandardCharsets.UTF_8), allowedExtensionOrigin)
+                    return
                 }
-                val body = String(bodyChars, 0, readTotal)
                 val responseJson = processPasswordImport(body, headers["x-omni-password-code"])
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
             } else if (firstLine.startsWith("GET /api/passwords/export")) {
                 val responseJson = processPasswordExport(headers["x-omni-password-code"])
                 val responseBytes = responseJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", responseBytes, allowedExtensionOrigin)
             } else if (firstLine.startsWith("OPTIONS ")) {
-                sendHttpResponse(socket, output, "200 OK", "text/plain", ByteArray(0))
+                sendHttpResponse(socket, output, "200 OK", "text/plain", ByteArray(0), allowedExtensionOrigin)
             } else {
                 // Return Status Info
                 val statusJson = JSONObject().apply {
@@ -241,7 +240,7 @@ class LanWebSocketServer(
                 }.toString()
 
                 val bytes = statusJson.toByteArray(StandardCharsets.UTF_8)
-                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", bytes)
+                sendHttpResponse(socket, output, "200 OK", "application/json; charset=UTF-8", bytes, allowedExtensionOrigin)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error handling client connection: ${e.message}")
@@ -249,14 +248,46 @@ class LanWebSocketServer(
         }
     }
 
-    private fun sendHttpResponse(socket: Socket, output: OutputStream, status: String, contentType: String, body: ByteArray) {
+    private fun isAllowedExtensionOrigin(origin: String): Boolean {
+        val lower = origin.trim().lowercase(Locale.ROOT)
+        return lower.startsWith("moz-extension://") ||
+            lower.startsWith("chrome-extension://") ||
+            lower.startsWith("safari-web-extension://")
+    }
+
+    private fun readBoundedBody(reader: BufferedReader, contentLength: Int): String? {
+        if (contentLength < 0 || contentLength > MAX_HTTP_BODY_BYTES) return null
+        val bodyChars = CharArray(contentLength)
+        var readTotal = 0
+        while (readTotal < contentLength) {
+            val r = reader.read(bodyChars, readTotal, contentLength - readTotal)
+            if (r == -1) break
+            readTotal += r
+        }
+        return String(bodyChars, 0, readTotal)
+    }
+
+    private fun sendHttpResponse(
+        socket: Socket,
+        output: OutputStream,
+        status: String,
+        contentType: String,
+        body: ByteArray,
+        allowedOrigin: String? = null
+    ) {
         try {
+            val corsHeaders = if (!allowedOrigin.isNullOrBlank()) {
+                "Access-Control-Allow-Origin: $allowedOrigin\r\n" +
+                    "Vary: Origin\r\n" +
+                    "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
+                    "Access-Control-Allow-Headers: Content-Type, X-Omni-Password-Code\r\n"
+            } else {
+                ""
+            }
             val headers = "HTTP/1.1 $status\r\n" +
                     "Content-Type: $contentType\r\n" +
                     "Content-Length: ${body.size}\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
-                    "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                    "Access-Control-Allow-Headers: *\r\n" +
+                    corsHeaders +
                     "Connection: close\r\n\r\n"
             output.write(headers.toByteArray(StandardCharsets.UTF_8))
             if (body.isNotEmpty()) {
@@ -294,6 +325,10 @@ class LanWebSocketServer(
                     payloadLength = dis.readUnsignedShort().toLong()
                 } else if (payloadLength == 127L) {
                     payloadLength = dis.readLong()
+                }
+                if (payloadLength < 0L || payloadLength > MAX_WS_PAYLOAD_BYTES) {
+                    Log.w(TAG, "Rejecting oversized WebSocket payload: $payloadLength")
+                    break
                 }
 
                 val maskingKey = ByteArray(4)
@@ -379,11 +414,16 @@ class LanWebSocketServer(
 
                     val bookmarkPayload = if (opObj.has("bookmarkPayload")) {
                         val bp = opObj.getJSONObject("bookmarkPayload")
+                        val rawBookmarkUrl = bp.optString("url", "")
+                        if (rawBookmarkUrl.isNotBlank() && !com.rebelroot.omni.browser.SecurityPolicy.validateIntentUri(rawBookmarkUrl)) {
+                            Log.w(TAG, "Rejected unsafe synced bookmark URL: $rawBookmarkUrl")
+                            continue
+                        }
                         com.rebelroot.omni.sync.model.BookmarkPayload(
                             parentId = bp.optString("parentId", "root"),
                             position = bp.optString("position", "a0"),
                             title = bp.optString("title", ""),
-                            url = bp.optString("url", ""),
+                            url = rawBookmarkUrl,
                             createdAt = bp.optLong("createdAt", System.currentTimeMillis()),
                             modifiedAt = bp.optLong("modifiedAt", System.currentTimeMillis()),
                             isDeleted = bp.optBoolean("isDeleted", false)
@@ -432,8 +472,11 @@ class LanWebSocketServer(
                 val tabList = mutableListOf<com.rebelroot.omni.sync.tab.TabInfo>()
                 for (j in 0 until tabsArray.length()) {
                     val tObj = tabsArray.getJSONObject(j)
-                    val url = tObj.optString("url", "")
-                    if (url.isNotBlank() && url != "about:blank") {
+                    val url = tObj.optString("url", "").trim()
+                    val lowerTabUrl = url.lowercase(Locale.ROOT)
+                    if (url.isNotBlank() && url != "about:blank" &&
+                        (lowerTabUrl.startsWith("http://") || lowerTabUrl.startsWith("https://"))
+                    ) {
                         tabList.add(
                             com.rebelroot.omni.sync.tab.TabInfo(
                                 title = tObj.optString("title", url),
@@ -665,6 +708,8 @@ class LanWebSocketServer(
 
     companion object {
         private var activeServerInstance: LanWebSocketServer? = null
+        private const val MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024
+        private const val MAX_WS_PAYLOAD_BYTES = 4L * 1024 * 1024
 
         fun getLocalIpAddress(): String {
             try {

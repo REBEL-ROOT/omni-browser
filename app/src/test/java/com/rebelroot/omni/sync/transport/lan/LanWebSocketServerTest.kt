@@ -94,4 +94,35 @@ class LanWebSocketServerTest {
         assertNotNull(ip)
         assertTrue(ip.isNotEmpty())
     }
+
+    @Test
+    fun testProcessSyncExchangePayload_rejectsDangerousBookmarkSchemes() {
+        val maliciousOp = JSONObject().apply {
+            put("opId", "op_remote_xss_1")
+            put("opType", "CREATE")
+            put("entityType", "BOOKMARK")
+            put("entityId", "bmk_xss_1")
+            put("hlc", clock.now().toString())
+            put("bookmarkPayload", JSONObject().apply {
+                put("parentId", "root")
+                put("position", "a0")
+                put("title", "XSS Bookmark")
+                put("url", "javascript:alert(1)")
+                put("createdAt", System.currentTimeMillis())
+                put("modifiedAt", System.currentTimeMillis())
+                put("isDeleted", false)
+            })
+        }
+
+        val requestPayload = JSONObject().apply {
+            put("action", "SYNC_EXCHANGE")
+            put("deviceId", "dev_remote_desktop")
+            put("operations", JSONArray().apply { put(maliciousOp) })
+        }.toString()
+
+        val responseJson = JSONObject(server.processSyncExchangePayload(requestPayload))
+        assertEquals("success", responseJson.getString("status"))
+        assertEquals(0, responseJson.getInt("appliedCount"))
+        assertEquals(0, collection.allBookmarks().size)
+    }
 }

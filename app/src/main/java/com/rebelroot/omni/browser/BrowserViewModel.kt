@@ -237,6 +237,7 @@ class BrowserViewModel : ViewModel() {
         val SHOW_PRIVACY_STATS_KEY = booleanPreferencesKey("show_privacy_stats")
         val MINIMALIST_FOCUS_MODE_KEY = booleanPreferencesKey("minimalist_focus_mode")
         val TRACKERS_BLOCKED_COUNT_KEY = intPreferencesKey("trackers_blocked_count")
+        val SEASONAL_THEME_KEY = booleanPreferencesKey("seasonal_theme_enabled")
         val QUICK_TOOLS_ORDER_KEY = stringPreferencesKey("quick_tools_order")
         val QUICK_TOOLS_LAYOUT_KEY = stringPreferencesKey("quick_tools_layout")
         val NAV_HOME_LAYOUT_KEY = stringPreferencesKey("nav_home_layout")
@@ -594,6 +595,11 @@ class BrowserViewModel : ViewModel() {
     /** Flag set when the browser activity/session was launched via an external ACTION_VIEW intent (e.g., RSS reader, email) */
     var isExternalIntentLaunch by mutableStateOf(false)
 
+    /** PWA / Web App Standalone Mode state */
+    var isPwaMode by mutableStateOf(false)
+    var pwaAppId by mutableStateOf<String?>(null)
+    var pwaAppName by mutableStateOf<String?>(null)
+
     /** When true (default), user-initiated link taps can open external apps. Automatic redirects are always blocked. */
     var isOpenExternalAppAllowed by mutableStateOf(true)
     var isUniversalCopyEnabled by mutableStateOf(false)
@@ -839,7 +845,19 @@ class BrowserViewModel : ViewModel() {
     var bottomNavScale by mutableStateOf(com.rebelroot.omni.UiStateHolder.bottomNavScale)
     var showPrivacyStatsWidget by mutableStateOf(true)
     var isMinimalistFocusMode by mutableStateOf(false)
+    var isSeasonalThemeEnabled by mutableStateOf(true)
     var trackersBlockedCount by androidx.compose.runtime.mutableIntStateOf(0)
+    var adBlockMasterEnabled by mutableStateOf(true)
+        private set
+
+    fun isAdBlockReady(): Boolean = ::adBlockManager.isInitialized
+
+    fun updateAdBlockMasterEnabled(enabled: Boolean) {
+        adBlockMasterEnabled = enabled
+        if (::adBlockManager.isInitialized) {
+            adBlockManager.isMasterEnabled = enabled
+        }
+    }
 
 
 
@@ -1703,6 +1721,16 @@ class BrowserViewModel : ViewModel() {
         val geckoResult: GeckoResult<WebExtension.PermissionPromptResponse>
     )
     var pendingExtensionInstallPrompt by mutableStateOf<PendingExtensionInstallPrompt?>(null)
+
+    data class PendingExtensionPermissionConfirm(
+        val extensionId: String?,
+        val extensionName: String?,
+        val isUpdate: Boolean,
+        val permissions: List<String>,
+        val origins: List<String>,
+        val geckoResult: GeckoResult<AllowOrDeny>
+    )
+    var pendingExtensionPermissionConfirm by mutableStateOf<PendingExtensionPermissionConfirm?>(null)
 
     // <select> Dropdown Choice: holds the pending ChoicePrompt so the Compose UI
     // can present a native AlertDialog with radio-list of choices for the user to
@@ -2982,8 +3010,10 @@ class BrowserViewModel : ViewModel() {
         }
         tabs.clear()
 
-        // 2. Wipe history list and its persisted JSON file
+        // 2. Wipe history list, suggestions, and persisted JSON file
         historyList.clear()
+        historySuggestions.clear()
+        searchSuggestions.clear()
         visitedUrlsCache.clear()
         saveHistory(ctx)
 
@@ -3023,6 +3053,18 @@ class BrowserViewModel : ViewModel() {
         createNewTab(ctx, "about:blank")
 
         Log.i(TAG, "🔥 burnAllData: history wiped, site settings cleared, cache incinerated, all ${allTabs.size} tab(s) closed, fresh tab opened.")
+    }
+
+    /**
+     * Launches [burnAllData] safely on [viewModelScope] so it cannot be cancelled
+     * by menu/sheet dismissal or composable disposal.
+     */
+    fun burnAllDataAsync(context: Context, onComplete: () -> Unit = {}) {
+        val ctx = appContext ?: context.applicationContext
+        viewModelScope.launch {
+            burnAllData(ctx)
+            onComplete()
+        }
     }
 
     fun clearCacheAndSiteData(context: Context) {
@@ -3214,11 +3256,29 @@ class BrowserViewModel : ViewModel() {
             val layersAccel = prefs[LAYERS_ACCELERATION_KEY] ?: true
             val highRefresh = prefs[FORCE_HIGH_REFRESH_RATE_KEY] ?: true
 
+            val adBlockMasterEnabled = try {
+                appCtx.getSharedPreferences("adblock_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("master_enabled", true)
+            } catch (_: Exception) { true }
+
             val cbSettings = org.mozilla.geckoview.ContentBlocking.Settings.Builder()
                 .antiTracking(
-                    org.mozilla.geckoview.ContentBlocking.AntiTracking.NONE
+                    if (adBlockMasterEnabled) {
+                        org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT or
+                            org.mozilla.geckoview.ContentBlocking.AntiTracking.CRYPTOMINING or
+                            org.mozilla.geckoview.ContentBlocking.AntiTracking.FINGERPRINTING
+                    } else {
+                        org.mozilla.geckoview.ContentBlocking.AntiTracking.NONE
+                    }
+                )
+                .enhancedTrackingProtectionLevel(
+                    if (adBlockMasterEnabled) org.mozilla.geckoview.ContentBlocking.EtpLevel.DEFAULT
+                    else org.mozilla.geckoview.ContentBlocking.EtpLevel.NONE
                 )
                 .cookieBehavior(cookieBeh)
+                .cookiePurging(true)
+                .queryParameterStrippingEnabled(true)
+                .queryParameterStrippingPrivateBrowsingEnabled(true)
                 .safeBrowsing(if (sbLevel > 0) org.mozilla.geckoview.ContentBlocking.SafeBrowsing.DEFAULT else 0)
                 .build()
 
@@ -3376,10 +3436,27 @@ class BrowserViewModel : ViewModel() {
                     origins: Array<String>,
                     dataCollectionPermissions: Array<String>
                 ): org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? {
+                    if (isBundledExtension(extension)) {
+                        return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    }
                     val safePerms = (permissions as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
                     val safeOrigins = (origins as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-                    Log.i(TAG, "Granting optional permissions for extension: ${extension.safeId} (perms=$safePerms, origins=$safeOrigins)")
-                    return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    if (safePerms.isEmpty() && safeOrigins.isEmpty()) {
+                        return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    }
+                    Log.i(TAG, "Asking user for optional permissions for extension: ${extension.safeId} (perms=$safePerms, origins=$safeOrigins)")
+                    val result = org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        pendingExtensionPermissionConfirm = PendingExtensionPermissionConfirm(
+                            extensionId = extension.safeId ?: "unknown-extension",
+                            extensionName = extension.safeMetaData?.name,
+                            isUpdate = false,
+                            permissions = safePerms,
+                            origins = safeOrigins,
+                            geckoResult = result
+                        )
+                    }
+                    return result
                 }
 
                 override fun onUpdatePrompt(
@@ -3388,10 +3465,27 @@ class BrowserViewModel : ViewModel() {
                     origins: Array<String>,
                     dataCollectionPermissions: Array<String>
                 ): org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>? {
+                    if (isBundledExtension(extension)) {
+                        return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    }
                     val safePerms = (permissions as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
                     val safeOrigins = (origins as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-                    Log.i(TAG, "Granting update permissions for extension: ${extension.safeId} (perms=$safePerms, origins=$safeOrigins)")
-                    return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    if (safePerms.isEmpty() && safeOrigins.isEmpty()) {
+                        return org.mozilla.geckoview.GeckoResult.fromValue(org.mozilla.geckoview.AllowOrDeny.ALLOW)
+                    }
+                    Log.i(TAG, "Asking user for update permissions for extension: ${extension.safeId} (perms=$safePerms, origins=$safeOrigins)")
+                    val result = org.mozilla.geckoview.GeckoResult<org.mozilla.geckoview.AllowOrDeny>()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        pendingExtensionPermissionConfirm = PendingExtensionPermissionConfirm(
+                            extensionId = extension.safeId ?: "unknown-extension",
+                            extensionName = extension.safeMetaData?.name,
+                            isUpdate = true,
+                            permissions = safePerms,
+                            origins = safeOrigins,
+                            geckoResult = result
+                        )
+                    }
+                    return result
                 }
             })
             geckoRuntime!!.webExtensionController.setAddonManagerDelegate(object : org.mozilla.geckoview.WebExtensionController.AddonManagerDelegate {
@@ -3765,7 +3859,11 @@ class BrowserViewModel : ViewModel() {
                     bottomNavScale = prefs[BOTTOM_NAV_SCALE_KEY] ?: 1.0f
                     showPrivacyStatsWidget = prefs[SHOW_PRIVACY_STATS_KEY] ?: true
                     isMinimalistFocusMode = prefs[MINIMALIST_FOCUS_MODE_KEY] ?: false
+                    isSeasonalThemeEnabled = prefs[SEASONAL_THEME_KEY] ?: true
                     trackersBlockedCount = prefs[TRACKERS_BLOCKED_COUNT_KEY] ?: 0
+                    if (::adBlockManager.isInitialized) {
+                        adBlockMasterEnabled = adBlockManager.isMasterEnabled
+                    }
                     isOmniPasswordManagerEnabled = prefs[OMNI_PASSWORD_MANAGER_ENABLED_KEY] ?: true
                     autofillProviderMode = prefs[AUTOFILL_PROVIDER_MODE_KEY]?.let {
                         try { AutofillProviderMode.valueOf(it) } catch (e: Exception) { AutofillProviderMode.THIRD_PARTY }
@@ -4097,7 +4195,11 @@ class BrowserViewModel : ViewModel() {
                         // Run on main thread because we are updating a Compose MutableStateList
                         viewModelScope.launch(Dispatchers.Main) {
                             if (level == "READER_TTS_CONTENT" || msg.startsWith("READER_TTS_CONTENT:")) {
-                                speakText(msg.removePrefix("READER_TTS_CONTENT:"))
+                                if (consumePendingReaderTts()) {
+                                    speakText(msg.removePrefix("READER_TTS_CONTENT:"))
+                                } else {
+                                    Log.w(TAG, "🛡️ Blocked unsolicited READER_TTS_CONTENT message")
+                                }
                             } else {
                                 consoleLogs.add(ConsoleLogEntry(level, msg))
                                 if (consoleLogs.size > 200) {
@@ -5104,11 +5206,28 @@ class BrowserViewModel : ViewModel() {
         }
     }
 
+    fun saveSeasonalTheme(context: Context, enable: Boolean) {
+        viewModelScope.launch {
+            context.dataStore.edit { it[SEASONAL_THEME_KEY] = enable }
+            isSeasonalThemeEnabled = enable
+        }
+    }
+
     fun incrementTrackersBlocked(context: Context, count: Int = 1) {
         viewModelScope.launch {
             val newCount = trackersBlockedCount + count
             trackersBlockedCount = newCount
             context.dataStore.edit { it[TRACKERS_BLOCKED_COUNT_KEY] = newCount }
+        }
+    }
+
+    fun resetTrackersBlocked(context: Context) {
+        viewModelScope.launch {
+            trackersBlockedCount = 0
+            context.dataStore.edit { it[TRACKERS_BLOCKED_COUNT_KEY] = 0 }
+            if (::adBlockManager.isInitialized) {
+                adBlockManager.clearBlockedStats()
+            }
         }
     }
 
@@ -6465,18 +6584,17 @@ class BrowserViewModel : ViewModel() {
             // (eglCodecCommon: glUtilsParamSize: unknow param 0x8919 / 0x85b5 / 0x8caa) that can crash the
             // GPU/compositor process when multiple GeckoView surfaces (main tab + extension popup) render concurrently.
             sb.append("  gfx.webrender.software: true\n")
-        } else {
-            if (isWebRenderEnabled) {
-                sb.append("  gfx.webrender.all: true\n")
-            }
-            if (isGpuAccelerationEnabled) {
-                sb.append("  layers.acceleration.force-enabled: true\n")
-            }
         }
+        // Let GeckoView 162+ manage WebRender & GPU acceleration natively without forcing
+        // legacy overrides (gfx.webrender.all / layers.acceleration.force-enabled) that can
+        // cause black/blank frames during fast scrolling on certain GPUs and dynamic sites.
         if (isForceHighRefreshRate) {
             sb.append("  layout.frame_rate: 0\n")
         }
-        sb.append("  browser.cache.memory.capacity: 32768\n")
+        sb.append("  browser.cache.memory.capacity: 131072\n")
+        sb.append("  image.mem.decode_bytes_at_a_time: 65536\n")
+        sb.append("  image.mem.max_decoded_image_kb: 262144\n")
+        sb.append("  gfx.content.skia-font-cache-size: 20\n")
         sb.append("  network.http.referer.defaultPolicy: 2\n")
         sb.append("  network.http.referer.defaultPolicy.pbmode: 2\n")
         sb.append("  network.http.referer.defaultPolicy.trackers: 2\n")
@@ -7429,7 +7547,22 @@ class BrowserViewModel : ViewModel() {
         applyReaderSettings()
     }
 
+    @Volatile
+    private var pendingReaderTtsUntilMs: Long = 0L
+
+    internal fun armPendingReaderTts() {
+        pendingReaderTtsUntilMs = System.currentTimeMillis() + 10_000L
+    }
+
+    internal fun consumePendingReaderTts(): Boolean {
+        val until = pendingReaderTtsUntilMs
+        if (until <= 0L) return false
+        pendingReaderTtsUntilMs = 0L
+        return System.currentTimeMillis() <= until
+    }
+
     fun readAloudCurrentPage() {
+        armPendingReaderTts()
         val js = "javascript:(function(){" +
                  "  var text = document.getElementById('omni-reader-container')?.innerText || document.body.innerText || '';" +
                  "  window.postMessage({ type: 'OMNI_CONSOLE_LOG', level: 'READER_TTS_CONTENT', message: text }, '*');" +
@@ -7611,6 +7744,19 @@ class BrowserViewModel : ViewModel() {
             )
         }.onFailure { e ->
             Log.e(TAG, "Failed to complete extension install prompt GeckoResult", e)
+        }
+    }
+
+    fun respondToExtensionPermissionConfirm(allow: Boolean) {
+        val pending = pendingExtensionPermissionConfirm ?: return
+        pendingExtensionPermissionConfirm = null
+        runCatching {
+            pending.geckoResult.complete(
+                if (allow) org.mozilla.geckoview.AllowOrDeny.ALLOW
+                else org.mozilla.geckoview.AllowOrDeny.DENY
+            )
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to complete extension permission confirm GeckoResult", e)
         }
     }
 
@@ -8717,6 +8863,7 @@ class BrowserViewModel : ViewModel() {
 
     fun readCurrentPageAloud() {
         appContext?.let { initTts(it) }
+        armPendingReaderTts()
         val activeTab = tabs.find { it.id == activeTabId } ?: return
         val session = activeTab.session
         val js = "javascript:(function(){" +
@@ -9617,6 +9764,32 @@ class BrowserViewModel : ViewModel() {
     }
 
     fun updateRuntimeContentBlocking(context: Context) {
+        val isAdBlockOn = if (::adBlockManager.isInitialized) adBlockManager.isMasterEnabled else true
+        val atFlags = if (isAdBlockOn) {
+            org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT or
+                org.mozilla.geckoview.ContentBlocking.AntiTracking.CRYPTOMINING or
+                org.mozilla.geckoview.ContentBlocking.AntiTracking.FINGERPRINTING
+        } else {
+            org.mozilla.geckoview.ContentBlocking.AntiTracking.NONE
+        }
+        val etpLevel = if (isAdBlockOn) {
+            org.mozilla.geckoview.ContentBlocking.EtpLevel.DEFAULT
+        } else {
+            org.mozilla.geckoview.ContentBlocking.EtpLevel.NONE
+        }
+        val sbFlags = if (safeBrowsingLevel > 0) {
+            org.mozilla.geckoview.ContentBlocking.SafeBrowsing.DEFAULT
+        } else {
+            org.mozilla.geckoview.ContentBlocking.SafeBrowsing.NONE
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            geckoRuntime?.settings?.contentBlocking?.apply {
+                setAntiTracking(atFlags)
+                setEnhancedTrackingProtectionLevel(etpLevel)
+                setCookieBehavior(cookieBehavior)
+                setSafeBrowsing(sbFlags)
+            }
+        }
         writeGeckoConfigFile(context)
     }
 

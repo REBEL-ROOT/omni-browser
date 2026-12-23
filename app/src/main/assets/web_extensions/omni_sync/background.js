@@ -104,6 +104,70 @@ var FirefoxSyncBridge = class {
       isLocalOrigin: true
     };
   }
+  /**
+   * Converts a Places rename / URL change into an UPDATE_CONTENT operation.
+   * [current] is the bookmark's full current state so a rename does not blank
+   * the URL (and vice versa). Returns null for untracked ids.
+   */
+  handleFirefoxBookmarkChanged(id, current, hlcString) {
+    const syncId = this.mapper.getSyncId(id);
+    if (!syncId) return null;
+    const modifiedAt = Date.now();
+    if (syncId.startsWith("fld_")) {
+      return {
+        opId: `op_upd_${syncId}_${modifiedAt}`,
+        opType: "UPDATE_CONTENT",
+        entityType: "FOLDER",
+        entityId: syncId,
+        hlc: hlcString,
+        folderPayload: { parentId: "root", position: "a0", title: current.title, modifiedAt },
+        isLocalOrigin: true
+      };
+    }
+    return {
+      opId: `op_upd_${syncId}_${modifiedAt}`,
+      opType: "UPDATE_CONTENT",
+      entityType: "BOOKMARK",
+      entityId: syncId,
+      hlc: hlcString,
+      bookmarkPayload: {
+        parentId: "root",
+        position: "a0",
+        title: current.title,
+        url: current.url ?? "",
+        modifiedAt
+      },
+      isLocalOrigin: true
+    };
+  }
+  /** Converts a Places move into MOVE_REORDER. Returns null for untracked ids. */
+  handleFirefoxBookmarkMoved(id, moveInfo, hlcString) {
+    const syncId = this.mapper.getSyncId(id);
+    if (!syncId) return null;
+    const parentSyncId = moveInfo.parentId ? this.mapper.getSyncId(moveInfo.parentId) ?? "root" : "root";
+    const position = `a${moveInfo.index ?? 0}`;
+    const modifiedAt = Date.now();
+    if (syncId.startsWith("fld_")) {
+      return {
+        opId: `op_mv_${syncId}_${modifiedAt}`,
+        opType: "MOVE_REORDER",
+        entityType: "FOLDER",
+        entityId: syncId,
+        hlc: hlcString,
+        folderPayload: { parentId: parentSyncId, position, title: "", modifiedAt },
+        isLocalOrigin: true
+      };
+    }
+    return {
+      opId: `op_mv_${syncId}_${modifiedAt}`,
+      opType: "MOVE_REORDER",
+      entityType: "BOOKMARK",
+      entityId: syncId,
+      hlc: hlcString,
+      bookmarkPayload: { parentId: parentSyncId, position, title: "", url: "", modifiedAt },
+      isLocalOrigin: true
+    };
+  }
   async applyRemoteOperation(op) {
     this.setRemoteApplying(true);
     const bookmarksApi = globalThis.browser?.bookmarks || globalThis.chrome?.bookmarks;
@@ -154,6 +218,16 @@ var FirefoxSyncBridge = class {
             if (op.folderPayload.title) changes.title = op.folderPayload.title;
           }
           await bookmarksApi.update(guid, changes);
+        }
+      } else if (op.opType === "MOVE_REORDER") {
+        const guid = this.mapper.getGuid(op.entityId);
+        if (guid) {
+          const parentSyncId = op.bookmarkPayload?.parentId || op.folderPayload?.parentId;
+          const parentGuid = !parentSyncId || parentSyncId === "root" ? "toolbar_____" : this.mapper.getGuid(parentSyncId) || "toolbar_____";
+          try {
+            await bookmarksApi.move(guid, { parentId: parentGuid });
+          } catch (_e) {
+          }
         }
       }
     } catch (e) {
@@ -366,6 +440,27 @@ var SyncStorage = class {
   pendingOutboxOperations() {
     return [...this.outbox];
   }
+  /**
+   * Restores locally-recorded operations that the host persisted, e.g. after a
+   * Manifest V3 service worker was torn down and restarted. Existing op ids are
+   * not duplicated.
+   */
+  restoreOutbox(operations) {
+    for (const op of operations) {
+      if (!this.outbox.some((existing) => existing.opId === op.opId)) {
+        this.outbox.push(op);
+      }
+    }
+  }
+  /** Drops operations once a peer has accepted them. Omit [opIds] to clear all. */
+  clearOutbox(opIds) {
+    if (!opIds) {
+      this.outbox = [];
+      return;
+    }
+    const ids = new Set(opIds);
+    this.outbox = this.outbox.filter((op) => !ids.has(op.opId));
+  }
   checkIncomingEligibility(op) {
     if (this.inbox.has(op.opId))
       return "DUPLICATE_IGNORED";
@@ -470,16 +565,108 @@ var HistorySyncManager = class _HistorySyncManager {
   }
 };
 
+// packages/core/dist/src/discovery.js
+var DEFAULT_PROBE_SUBNETS = [
+  "192.168.1",
+  "192.168.0",
+  "192.168.43",
+  "192.168.42",
+  "10.0.0",
+  "10.0.1",
+  "172.16.0"
+];
+function buildCandidateHosts(opts = {}) {
+  const hosts = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (raw) => {
+    const host = (raw ?? "").trim();
+    if (!host || seen.has(host))
+      return;
+    seen.add(host);
+    hosts.push(host);
+  };
+  (opts.knownHosts ?? []).forEach(add);
+  if (opts.includeLocalhost !== false) {
+    add("127.0.0.1");
+    add("localhost");
+  }
+  for (const subnet of opts.subnets ?? DEFAULT_PROBE_SUBNETS) {
+    for (let i = 1; i <= 254; i++)
+      add(`${subnet}.${i}`);
+  }
+  return hosts;
+}
+async function discoverPhone(opts = {}) {
+  const port = opts.port ?? 8765;
+  const timeoutMs = opts.timeoutMs ?? 700;
+  const concurrency = Math.max(1, opts.concurrency ?? 32);
+  const doFetch = opts.fetchImpl ?? globalThis.fetch;
+  if (!doFetch)
+    return null;
+  const hosts = buildCandidateHosts({ knownHosts: opts.knownHosts, subnets: opts.subnets });
+  const probe = async (host) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await doFetch(`http://${host}:${port}/`, {
+        method: "GET",
+        signal: controller.signal,
+        cache: "no-store"
+      });
+      if (!resp || !resp.ok)
+        return null;
+      const data = await resp.json();
+      if (data && data.status === "online" && typeof data.deviceId === "string" && typeof data.publicKeyBase64 === "string") {
+        return {
+          host,
+          port,
+          deviceId: data.deviceId,
+          deviceName: typeof data.deviceName === "string" ? data.deviceName : void 0,
+          publicKeyBase64: data.publicKeyBase64,
+          lanHost: typeof data.lanHost === "string" ? data.lanHost : void 0
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let cursor = 0;
+  let found = null;
+  const worker = async () => {
+    while (!found && cursor < hosts.length) {
+      const host = hosts[cursor++];
+      const result = await probe(host);
+      if (result) {
+        found = result;
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, hosts.length) }, () => worker()));
+  return found;
+}
+
 // packages/extension-firefox/src/background/service-worker.ts
 var browserApi = globalThis.browser || globalThis.chrome;
 var bridge = new FirefoxSyncBridge();
 var clock;
 var storage = new SyncStorage();
 var myDeviceId = "";
+var myPubKeyBase64 = "";
 var myDeviceName = "Firefox Desktop";
 var trustedDevices = [];
 async function initialize() {
-  const stored = await browserApi.storage.local.get(["deviceId", "deviceName", "trustedDevices", "mappings"]);
+  const stored = await browserApi.storage.local.get(["deviceId", "deviceName", "myPublicKeyBase64", "trustedDevices", "mappings", "outbox"]);
+  if (stored.myPublicKeyBase64) {
+    myPubKeyBase64 = stored.myPublicKeyBase64;
+  } else {
+    const keyPair = await CryptoEngine.generateKeyPair();
+    myPubKeyBase64 = await CryptoEngine.exportPublicKeyBase64(keyPair.publicKey);
+    await browserApi.storage.local.set({ myPublicKeyBase64: myPubKeyBase64 });
+  }
   if (stored.deviceId) {
     myDeviceId = stored.deviceId;
   } else {
@@ -496,6 +683,9 @@ async function initialize() {
   clock = new HlcClock(myDeviceId);
   if (stored.mappings) {
     bridge.getMapper().loadMappings(stored.mappings);
+  }
+  if (Array.isArray(stored.outbox)) {
+    storage.restoreOutbox(stored.outbox);
   }
 }
 initialize();
@@ -538,18 +728,24 @@ browserApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
       case "PAIR_DEVICE": {
         try {
+          let b64ToBytes2 = function(b64) {
+            const bin = globalThis.atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            return arr;
+          };
+          var b64ToBytes = b64ToBytes2;
           const inv = JSON.parse(message.invitationJson);
           const pubKey = inv.publicKey || inv.publicKeyBase64;
           if (!inv.deviceId || !pubKey) {
             sendResponse({ success: false, error: "Invalid invitation format. Missing deviceId or publicKey." });
             return;
           }
-          const nonce = CryptoEngine.generateRandomNonce(16);
-          const sas = await CryptoEngine.deriveSasCode(
-            new TextEncoder().encode(myDeviceId),
-            new TextEncoder().encode(inv.deviceId),
-            nonce
-          );
+          const nonceStr = inv.nonce;
+          const nonce = nonceStr ? b64ToBytes2(nonceStr) : CryptoEngine.generateRandomNonce(16);
+          const myPubBytes = b64ToBytes2(myPubKeyBase64 || await CryptoEngine.exportPublicKeyBase64((await CryptoEngine.generateKeyPair()).publicKey));
+          const peerPubBytes = b64ToBytes2(pubKey);
+          const sas = await CryptoEngine.deriveSasCode(myPubBytes, peerPubBytes, nonce);
           const newDevice = {
             deviceId: inv.deviceId,
             deviceName: inv.deviceName || "Omni Android Device",
@@ -653,6 +849,8 @@ browserApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         await browserApi.storage.local.set({ lastSyncTime: lastSync });
         if (syncErrors.length < peers.length) {
+          storage.clearOutbox();
+          await persistOutbox();
           triggerSuccessBadge();
           const peerNames = peers.map((p) => p.deviceName || "Phone").join(", ");
           showSyncNotification(
@@ -668,6 +866,65 @@ browserApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           lastSyncTime: lastSync,
           errors: syncErrors.length > 0 ? syncErrors : void 0
         });
+        break;
+      }
+      case "IMPORT_PASSWORDS": {
+        try {
+          const stored = await browserApi.storage.local.get(["trustedDevices"]);
+          const peer = (stored.trustedDevices || [])[0];
+          if (!peer) {
+            sendResponse({ success: false, error: "Pair a phone first." });
+            break;
+          }
+          const host = peer.lanHost || "127.0.0.1";
+          const port = peer.lanPort || 8765;
+          const resp = await fetch(`http://${host}:${port}/api/passwords/import`, {
+            method: "POST",
+            headers: { "Content-Type": "text/csv", "X-Omni-Password-Code": message.code || "" },
+            body: message.csv || ""
+          });
+          const data = await resp.json().catch(() => ({}));
+          sendResponse({ success: data.status === "success", ...data });
+        } catch (e) {
+          sendResponse({ success: false, error: e?.message || "Password import failed" });
+        }
+        break;
+      }
+      case "EXPORT_PASSWORDS": {
+        try {
+          const stored = await browserApi.storage.local.get(["trustedDevices"]);
+          const peer = (stored.trustedDevices || [])[0];
+          if (!peer) {
+            sendResponse({ success: false, error: "Pair a phone first." });
+            break;
+          }
+          const host = peer.lanHost || "127.0.0.1";
+          const port = peer.lanPort || 8765;
+          const resp = await fetch(`http://${host}:${port}/api/passwords/export`, {
+            headers: { "X-Omni-Password-Code": message.code || "" }
+          });
+          const data = await resp.json().catch(() => ({}));
+          sendResponse({ success: data.status === "success", ...data });
+        } catch (e) {
+          sendResponse({ success: false, error: e?.message || "Password export failed" });
+        }
+        break;
+      }
+      case "DISCOVER_PHONE": {
+        try {
+          const knownHosts = trustedDevices.map((d) => d.lanHost).filter(Boolean);
+          const found = await discoverPhone({ knownHosts, port: 8765, timeoutMs: 700 });
+          if (found) {
+            sendResponse({ success: true, ...found });
+          } else {
+            sendResponse({
+              success: false,
+              error: "No Omni device found on this network. Make sure both devices are on the same Wi-Fi and the Omni app is open."
+            });
+          }
+        } catch (e) {
+          sendResponse({ success: false, error: e?.message || "Discovery failed" });
+        }
         break;
       }
       default:
@@ -784,6 +1041,7 @@ browserApi.bookmarks?.onCreated?.addListener((id, bookmark) => {
   const op = bridge.handleFirefoxBookmarkCreated(id, bookmark, hlc);
   storage.recordLocalMutation(op);
   persistMappings();
+  void persistOutbox();
 });
 browserApi.bookmarks?.onRemoved?.addListener((id) => {
   if (bridge.isRemoteApplying()) return;
@@ -792,8 +1050,79 @@ browserApi.bookmarks?.onRemoved?.addListener((id) => {
   const op = bridge.handleFirefoxBookmarkRemoved(id, hlc);
   storage.recordLocalMutation(op);
   persistMappings();
+  void persistOutbox();
+});
+browserApi.bookmarks?.onChanged?.addListener((id, _changeInfo) => {
+  if (bridge.isRemoteApplying()) return;
+  if (!clock) clock = new HlcClock(myDeviceId || "dev_firefox");
+  const finish = (node) => {
+    if (!node) return;
+    const op = bridge.handleFirefoxBookmarkChanged(id, { title: node.title ?? "", url: node.url }, clock.now().toString());
+    if (!op) return;
+    storage.recordLocalMutation(op);
+    persistMappings();
+    void persistOutbox();
+  };
+  try {
+    const res = browserApi.bookmarks.get(id);
+    if (res && typeof res.then === "function") {
+      res.then((nodes) => finish(nodes && nodes[0])).catch(() => {
+      });
+    } else {
+      finish(res && res[0]);
+    }
+  } catch (_e) {
+  }
+});
+browserApi.bookmarks?.onMoved?.addListener((id, moveInfo) => {
+  if (bridge.isRemoteApplying()) return;
+  if (!clock) clock = new HlcClock(myDeviceId || "dev_firefox");
+  const op = bridge.handleFirefoxBookmarkMoved(id, moveInfo, clock.now().toString());
+  if (!op) return;
+  storage.recordLocalMutation(op);
+  persistMappings();
+  void persistOutbox();
 });
 async function persistMappings() {
   const mappings = bridge.getMapper().exportMappings();
   await browserApi.storage.local.set({ mappings });
+}
+async function persistOutbox() {
+  await browserApi.storage.local.set({ outbox: storage.pendingOutboxOperations() });
+}
+var SYNC_ALARM_NAME = "omni-sync-periodic";
+async function performAutoSync() {
+  try {
+    if (!clock) await initialize();
+    const stored = await browserApi.storage.local.get(["trustedDevices"]);
+    const peers = stored.trustedDevices || [];
+    if (peers.length === 0) return;
+    const ops = storage.pendingOutboxOperations();
+    if (ops.length === 0) return;
+    let localTabs = [];
+    try {
+      const tabs = await browserApi.tabs.query({});
+      localTabs = tabs.filter((t) => t.url && /^https?:/.test(t.url)).map((t) => ({ title: t.title || t.url, url: t.url }));
+    } catch (_e) {
+    }
+    for (const peer of peers) {
+      try {
+        const res = await syncWithLanPeer(peer, ops, localTabs);
+        if (res) {
+          storage.clearOutbox();
+          await persistOutbox();
+          break;
+        }
+      } catch (_e) {
+      }
+    }
+  } catch (_e) {
+  }
+}
+try {
+  browserApi.alarms?.create?.(SYNC_ALARM_NAME, { periodInMinutes: 5 });
+  browserApi.alarms?.onAlarm?.addListener((alarm) => {
+    if (alarm?.name === SYNC_ALARM_NAME) void performAutoSync();
+  });
+} catch (_e) {
 }

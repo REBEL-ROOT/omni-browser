@@ -82,7 +82,7 @@ jobs:
       - name: Rename APKs
         run: |
           export VERSION="${{ github.ref_name }}"
-          if [ -z "$VERSION" ]; then export VERSION="v1.3.6.1"; fi
+          if [ -z "$VERSION" ]; then export VERSION="v1.3.7.0"; fi
           find app/build/outputs/apk/ -name "*.apk" -exec bash -c '
             file="$1"
             filename=$(basename "$file")
@@ -118,29 +118,34 @@ jobs:
             ## Omni Browser ${{ github.ref_name }}
 
             > 🚀 **Highlights in this release**
-            > - **UI & Buttons Layout Customization**: Separated appearance settings and introduced a dedicated Buttons Layout customization screen for tailoring toolbar actions.
-            > - **Enhanced Privacy & Deep Burn**: Fire button & "Burn all data" now atomic and thorough—wiping site permissions, all Gecko profile disk caches, shader/thumbnail caches, and background session states (#140).
-            > - **Calendar (.ics) & Webcal Downloads**: Native handling and download support for `.ics`, `.ical`, `.ifb` calendar files and `webcal://` links without blanket spam blocks (#141).
-            > - **Text Scaling & Accessibility Fixes**: Improved layout robustness and text scaling across preferences and bottom menu sheets.
+            > - **GeckoView 162 Engine Upgrade**: Upgraded to Mozilla GeckoView `162.0.20261214154921` with the latest security, graphics, and scrolling improvements.
+            > - **Major Privacy & Security Hardening**: Activated GeckoView Enhanced Tracking Protection (`DEFAULT` + cryptominer & fingerprinter blocking), origin-strict password autofill, PBKDF2-encrypted Locker PIN with lockout protection, hardened LAN Sync CORS/origin checks, `FLAG_SECURE` for Incognito/Vault/Locker, and extension permission update prompts.
+            > - **Home, Navigation & Omni Shield Redesign**: Revamped paginated Home Shortcuts, Continue Browsing card, paper-textured splash logos, Split-mode nav bar polish, refined Omni Shield sheet, and cleaner Incognito dark theming.
+            > - **Omni Sync & Web3/PWA Improvements**: Subnet-aware LAN multicast discovery, bookmark rename/move/outbox recovery in desktop sync, Web3 crypto wallet scheme handling, and persistent storage support for Web Apps/PWAs.
 
             ---
 
-            ## 🛠️ What's New in ${{ github.ref_name }} (since v1.3.5.1)
+            ## 🛠️ What's New in ${{ github.ref_name }} (since v1.3.6.1)
 
-            ### 🎨 UI & Customization
-            - **Dedicated Buttons Layout Screen**: Configurable toolbar action placements and cleaner separation between theme appearance and toolbar buttons.
-            - **Menu Sheet Polish**: Cleaned up bottom menu sheet layout for faster navigation and smoother interaction.
-            - **Accessibility & Font Scaling**: Fixed text scaling issues across settings, appearance, and dialog sheets.
+            ### ⚡ Engine, Media & Web Platform
+            - **GeckoView 162 (`162.0.20261214154921`)**: Major engine upgrade with the latest security patches and rendering fixes.
+            - **Throttled Download Progress**: Reduced download UI state churn in `StreamDownloadEngine` (200 ms cadence) for smoother concurrent downloads.
+            - **PWA Persistent Storage & Launch State**: Initializes PWA mode on launch from Web Apps Hub and grants persistent storage for installed PWAs.
+            - **Web3 Wallet Deep Links**: Package visibility and deep-link handling for `wc:`, `ethereum:`, `solana:`, MetaMask, Trust Wallet, Phantom, and Coinbase Wallet.
 
-            ### 🔒 Privacy & Data Clearing (#140)
-            - **Atomic Burn All Data**: Immediately terminates active Gecko sessions prior to wiping to prevent background tabs from rewriting cache.
-            - **Comprehensive Cache Purge**: Clears Gecko profile disk caches (`cache2`, `startupCache`, `jumpListCache`, `shader-cache`, `thumbnails`), `codeCacheDir`, and external cache directories.
-            - **Site Permissions Reset**: Guarantees `browser_site_permissions.json` and in-memory permissions state are fully erased upon burning data.
+            ### 🔒 Privacy & Security Hardening
+            - **GeckoView Anti-Tracking Enabled**: Switched `ContentBlocking` from `NONE` to `DEFAULT | CRYPTOMINING | FINGERPRINTING` with query-parameter stripping, cookie purging, and live runtime updates.
+            - **Autofill Origin & Injection Hardening**: Replaced substring domain matching with strict domain/subdomain boundary checks and JSON-safe JS credential escaping.
+            - **Encrypted Locker PIN & Rate Limiting**: Migrated Private Locker PIN to `EncryptedSharedPreferences` (`PBKDF2WithHmacSHA256`, random salt, 30s lockout after 5 failed attempts; matching lockout added to Master Password unlock) and isolated decrypted temporary files.
+            - **LAN Sync Server Hardening**: Removed `Access-Control-Allow-Origin: *`, blocked `http://`/`https://` cross-origin requests, enforced 4 MB HTTP/WebSocket payload bounds, and rejected dangerous synced URI schemes.
+            - **Downloader, Player, Extensions & Screen Privacy**: Stripped credentials across cross-origin download redirects; enforced `MIXED_CONTENT_NEVER_ALLOW` and strict YouTube ID validation in `VideoPlayerScreen`; required `moz-extension://` for extension shortcuts and `https://` for remote `.xpi` downloads; added confirmation prompts for third-party extension updates/optional permissions; and enabled `FLAG_SECURE` in Incognito, Locker, and Password Manager.
 
-            ### 📅 Calendar & Download Engine (#141)
-            - **iCalendar (.ics / .ical / .ifb) Support**: Legitimate calendar files and `webcal://` subscriptions download seamlessly via browser download manager.
-            - **Smart Spam Filtering**: Eliminated blanket calendar blocking while retaining strict safety checks.
-            - **Calendar Download Dialog**: Visual DateRange icon and dedicated MIME type recognition in `StreamDownloadEngine` and `DownloadManagerScreen`.
+            ### 🎨 UI, Branding & Customization
+            - **Redesigned Home Screen & Omni Shield**: Paginated Shortcuts, Continue Browsing card, optional holiday branding, refined `OmniShieldSheet`, and updated paper-textured light/dark splash logos.
+            - **Incognito & Chrome Polish**: Fixed Incognito light-mode sheet/nav visibility, polished Split-mode navigation surfaces, and removed the Extensions notification dot.
+
+            ### 🔄 Omni Sync
+            - **Reliable LAN Discovery & Sync**: Added `WifiManager.MulticastLock` and subnet interface broadcast discovery, plus bookmark rename/move tracking and MV3 outbox recovery in the bundled `omni_sync` extension.
 
             ---
 

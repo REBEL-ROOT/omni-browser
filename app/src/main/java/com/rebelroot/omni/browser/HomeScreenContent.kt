@@ -365,28 +365,47 @@ fun HomeScreenContent(
             )
         }
 
+        // Subtle seasonal snowfall layer (renders behind interactive cards, zero touch impact).
+        if (isChristmasSeasonNow() && viewModel.isSeasonalThemeEnabled && !viewModel.isIncognitoMode && !viewModel.isMinimalistFocusMode) {
+            OmniFestiveSnowOverlay(
+                isDark = viewModel.isDarkThemeEnabled,
+                hasWallpaper = viewModel.browserWallpaperUri != null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         // These are now handled by LocalDensity scaling — use fixed dp values
-        val scaledLogoHeight = 100.dp
+        val scaledLogoHeight = 96.dp
+        val isFestiveActive = isChristmasSeasonNow() && viewModel.isSeasonalThemeEnabled && !viewModel.isIncognitoMode
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    if (viewModel.isIncognitoMode) {
-                        Brush.verticalGradient(
+                    when {
+                        viewModel.isIncognitoMode -> Brush.verticalGradient(
                             colors = listOf(Color(0xFF161320), Color(0xFF0C0A10))
                         )
-                    } else if (viewModel.browserWallpaperUri != null) {
-                        Brush.verticalGradient(
+                        viewModel.browserWallpaperUri != null -> Brush.verticalGradient(
                             colors = listOf(Color.Transparent, Color.Transparent)
                         )
-                    } else {
-                        Brush.verticalGradient(
-                            colors = listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background)
+                        viewModel.isAmoledMode -> Brush.verticalGradient(
+                            colors = listOf(Color(0xFF000000), Color(0xFF000000))
+                        )
+                        viewModel.isDarkThemeEnabled -> Brush.verticalGradient(
+                            colors = listOf(Color(0xFF16181D), Color(0xFF13151A))
+                        )
+                        viewModel.isCreamyMode -> Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFAF7F2), Color(0xFFF6F2EB))
+                        )
+                        else -> Brush.verticalGradient(
+                            colors = listOf(Color(0xFFF4F6FA), Color(0xFFEEF2F7))
                         )
                     }
                 )
-                .onGloballyPositioned { homeViewportPx = it.size.height },
+                .onGloballyPositioned {
+                    if (homeViewportPx != it.size.height) homeViewportPx = it.size.height
+                },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
         Column(
@@ -419,7 +438,9 @@ fun HomeScreenContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, start = 4.dp, end = 4.dp)
-                    .onGloballyPositioned { homeHeaderPx = it.size.height },
+                    .onGloballyPositioned {
+                        if (homeHeaderPx != it.size.height) homeHeaderPx = it.size.height
+                    },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -438,7 +459,7 @@ fun HomeScreenContent(
                                 Icon(
                                     imageVector = Icons.Rounded.Extension,
                                     contentDescription = "Extensions",
-                                    tint = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                                    tint = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -450,7 +471,7 @@ fun HomeScreenContent(
                             Icon(
                                 imageVector = Icons.Rounded.Palette,
                                 contentDescription = "Customize Home",
-                                tint = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                                tint = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -464,7 +485,7 @@ fun HomeScreenContent(
                         Icon(
                             imageVector = Icons.Rounded.Palette,
                             contentDescription = "Customize Home",
-                            tint = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                            tint = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -476,7 +497,7 @@ fun HomeScreenContent(
                         Icon(
                             imageVector = Icons.Rounded.Extension,
                             contentDescription = "Extensions",
-                            tint = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                            tint = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -497,7 +518,7 @@ fun HomeScreenContent(
                                 .size(22.dp)
                                 .border(
                                     1.5.dp,
-                                    if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                                    if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                                     RoundedCornerShape(6.dp)
                                 ),
                             contentAlignment = Alignment.Center
@@ -506,7 +527,7 @@ fun HomeScreenContent(
                                 text = "${viewModel.tabs.size.coerceAtLeast(1)}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E)
                             )
                         }
                     }
@@ -523,7 +544,7 @@ fun HomeScreenContent(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "Menu",
-                                tint = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                                tint = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -568,9 +589,11 @@ fun HomeScreenContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { homeBodyPx = it.size.height },
+                    .onGloballyPositioned {
+                        if (homeBodyPx != it.size.height) homeBodyPx = it.size.height
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(28.dp)
+                verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
         if (viewModel.isIncognitoMode) {
             // Incognito Branding
@@ -622,33 +645,14 @@ fun HomeScreenContent(
         viewModel.homeSectionsLayout.forEach { sectionId ->
         when (sectionId) {
         "section_logo" -> if (!viewModel.isIncognitoMode) {
-            // Center branding OMNI stylized logo Image or Custom Cropped Image
-            if (viewModel.customIconPath != null) {
-                coil.compose.AsyncImage(
-                    model = java.io.File(viewModel.customIconPath!!),
-                    contentDescription = "Omni Browser Custom Logo",
-                    modifier = Modifier
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                )
-            } else {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(
-                        id = if (viewModel.isDarkThemeEnabled) {
-                            com.rebelroot.omni.R.drawable.omni_home_logo
-                        } else {
-                            com.rebelroot.omni.R.drawable.omni_home_logo_light
-                        }
-                    ),
-                    contentDescription = "Omni Browser Logo",
-                    modifier = Modifier
-                        .height(scaledLogoHeight)
-                        .padding(horizontal = 16.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                )
-            }
+            AnimatedOmniLogo(
+                isDark = viewModel.isDarkThemeEnabled,
+                hasWallpaper = viewModel.browserWallpaperUri != null,
+                accentColor = MaterialTheme.colorScheme.primary,
+                isFestive = isFestiveActive,
+                customIconPath = viewModel.customIconPath,
+                logoHeight = scaledLogoHeight
+            )
         }
         "section_search" -> {
         if (!searchAtBottom) {
@@ -678,141 +682,266 @@ fun HomeScreenContent(
         }
         }
         "section_shortcuts" -> if (searchText.text.isEmpty() || viewModel.searchSuggestions.isEmpty()) {
-            // Dynamic Grid of Shortcuts — 5 per row, icon-only, no border boxes
-            // Shows up to 15 items collapsed; "More" expands to show all.
+            // Fixed-height paged Speed-Dial card:
+            // - "+ Add" lives cleanly in the card header (never creates an orphan tile row)
+            // - Unlimited shortcuts swipe smoothly across 2-row pages (card never grows vertically)
             val shortcuts = viewModel.shortcutsList
+            val isIncognito = viewModel.isIncognitoMode
+            val isDark = viewModel.isDarkThemeEnabled || isIncognito
+            val hasWallpaper = viewModel.browserWallpaperUri != null && !isIncognito
+            val subColor = when {
+                isIncognito -> Color(0xFFA8A0BD)
+                hasWallpaper -> Color.White.copy(alpha = 0.72f)
+                isDark -> Color(0xFF9AA1AC)
+                else -> Color(0xFF5F6570)
+            }
+            val accent = if (isIncognito) Color(0xFFCBB2FF) else MaterialTheme.colorScheme.primary
 
             val columnsCount = when {
                 viewModel.homeUiScale >= 1.2f -> 3
-                viewModel.homeUiScale <= 0.85f -> 5
                 else -> 4
             }
-            // Collapse limit: 2 full rows worth of items
-            val collapseLimit = columnsCount * 2
-            val allItems = remember(shortcuts.toList()) {
-                shortcuts.toList() + HomeShortcut(id = "add_shortcut_btn", title = "Add", url = "add")
+            val itemsPerPage = columnsCount * 2
+            val allShortcuts = remember(shortcuts.toList()) { shortcuts.toList() }
+            val pages = remember(allShortcuts, itemsPerPage) {
+                if (allShortcuts.isEmpty()) listOf(emptyList())
+                else allShortcuts.chunked(itemsPerPage)
             }
-            // Items to display: collapse at 2 rows unless expanded (keep "Add" always last)
-            val visibleItems = remember(allItems, shortcutsExpanded, columnsCount) {
-                val realItems = allItems.dropLast(1) // all except Add btn
-                val addBtn   = allItems.last()
-                val showMore = realItems.size > collapseLimit && !shortcutsExpanded
-                val capped   = if (showMore) realItems.take(collapseLimit) else realItems
-                capped + addBtn
+            val pageCount = pages.size
+            val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pageCount })
+            val dockBg = when {
+                isIncognito -> Color(0xFF1D1829)
+                hasWallpaper -> Color(0xFF12141A).copy(alpha = 0.50f)
+                viewModel.isAmoledMode -> Color(0xFF111317)
+                isDark -> Color(0xFF20232A)
+                else -> Color(0xFFFFFFFF)
             }
-            val hasMore = allItems.size - 1 > collapseLimit && !shortcutsExpanded  // -1 for Add btn
-            val shortcutRows = remember(visibleItems, columnsCount) { visibleItems.chunked(columnsCount) }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                shortcutRows.forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
-                    ) {
-                        rowItems.forEach { shortcut ->
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                when {
-                                    shortcut.id == "add_shortcut_btn" -> {
-                                        CompactShortcutItem(
-                                            title = stringResource(id = R.string.add_title),
-                                            icon = Icons.Rounded.Add,
-                                            tileStyle = viewModel.shortcutTileStyle,
-                                            hasWallpaper = viewModel.browserWallpaperUri != null,
-                                            onClick = { showAddShortcutSheet = true }
-                                        )
-                                    }
-                                    shortcut.isFeature -> {
-                                        val (icon, isAccented, action) = when (shortcut.id.lowercase()) {
-                                            "downloads" -> Triple(Icons.Rounded.Download, true, onOpenDownloads)
-                                            "history"   -> Triple(Icons.Rounded.History,  false, onOpenHistory)
-                                            "bookmarks" -> Triple(Icons.Rounded.Bookmark, false, onOpenBookmarks)
-                                            "web_apps", "webapps" -> Triple(Icons.Rounded.Apps, false, onOpenWebApps)
-                                            "incognito" -> Triple(
-                                                if (viewModel.isIncognitoMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                false,
-                                                { viewModel.toggleIncognitoMode(context) }
-                                            )
-                                            else -> Triple(Icons.Rounded.Extension, false, {})
-                                        }
-                                        val downloadsStr = stringResource(id = R.string.downloads_title)
-                                        val historyStr   = stringResource(id = R.string.history_title)
-                                        val bookmarksStr = stringResource(id = R.string.bookmarks_title)
-                                        val webAppsStr   = stringResource(id = R.string.tool_web_apps)
-                                        val incognitoStr = stringResource(id = R.string.incognito_title)
+            val useTwoRows = allShortcuts.size > columnsCount
+            val downloadsStr = stringResource(id = R.string.downloads_title)
+            val historyStr   = stringResource(id = R.string.history_title)
+            val bookmarksStr = stringResource(id = R.string.bookmarks_title)
+            val webAppsStr   = stringResource(id = R.string.tool_web_apps)
+            val incognitoStr = stringResource(id = R.string.incognito_title)
 
-                                        val displayTitle = when (shortcut.id.lowercase()) {
-                                            "downloads" -> downloadsStr
-                                            "history"   -> historyStr
-                                            "bookmarks" -> bookmarksStr
-                                            "web_apps", "webapps" -> webAppsStr
-                                            "incognito" -> incognitoStr
-                                            else        -> when (shortcut.title) {
-                                                "Downloads" -> downloadsStr
-                                                "History"   -> historyStr
-                                                "Bookmarks" -> bookmarksStr
-                                                "Web Apps"  -> webAppsStr
-                                                "Incognito" -> incognitoStr
-                                                else        -> shortcut.title
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(dockBg)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // ── Calm header bar: matches "Continue browsing" card rhythm ──
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Shortcuts",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.1.sp,
+                        color = subColor
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (hasWallpaper || isDark) Color.White.copy(alpha = 0.07f)
+                                else Color.Black.copy(alpha = 0.05f)
+                            )
+                            .clickable { showAddShortcutSheet = true }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(id = R.string.add_title),
+                            tint = if (hasWallpaper || isDark) Color(0xFFE5EAF2) else accent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(id = R.string.add_title),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (hasWallpaper || isDark) Color(0xFFE5EAF2) else accent
+                        )
+                    }
+                }
+
+                if (allShortcuts.isEmpty()) {
+                    Text(
+                        text = "Tap + Add to pin your favorite sites",
+                        fontSize = 12.5.sp,
+                        color = subColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp)
+                    )
+                } else {
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { pageIndex ->
+                        val pageItems = pages[pageIndex]
+                        val pageRows = remember(pageItems, columnsCount) {
+                            // Keep a single page of 5–6 items symmetrical as 3×2 when there's only 1 page.
+                            val effectiveCols = if (pageCount == 1 && pageItems.size in 5..6) 3 else columnsCount
+                            pageItems.chunked(effectiveCols)
+                        }
+                        val effectiveCols = if (pageCount == 1 && pageItems.size in 5..6) 3 else columnsCount
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (useTwoRows && pageCount > 1) Modifier.heightIn(min = 164.dp)
+                                    else Modifier
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            pageRows.forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    rowItems.forEach { shortcut ->
+                                        Box(
+                                            modifier = Modifier.weight(1f),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (shortcut.isFeature) {
+                                                val (icon, isAccented, action) = when (shortcut.id.lowercase()) {
+                                                    "downloads" -> Triple(Icons.Rounded.Download, true, onOpenDownloads)
+                                                    "history"   -> Triple(Icons.Rounded.History,  false, onOpenHistory)
+                                                    "bookmarks" -> Triple(Icons.Rounded.Bookmark, false, onOpenBookmarks)
+                                                    "web_apps", "webapps" -> Triple(Icons.Rounded.Apps, false, onOpenWebApps)
+                                                    "incognito" -> Triple(
+                                                        if (viewModel.isIncognitoMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                        false,
+                                                        { viewModel.toggleIncognitoMode(context) }
+                                                    )
+                                                    else -> Triple(Icons.Rounded.Extension, false, {})
+                                                }
+                                                val displayTitle = when (shortcut.id.lowercase()) {
+                                                    "downloads" -> downloadsStr
+                                                    "history"   -> historyStr
+                                                    "bookmarks" -> bookmarksStr
+                                                    "web_apps", "webapps" -> webAppsStr
+                                                    "incognito" -> incognitoStr
+                                                    else        -> when (shortcut.title) {
+                                                        "Downloads" -> downloadsStr
+                                                        "History"   -> historyStr
+                                                        "Bookmarks" -> bookmarksStr
+                                                        "Web Apps"  -> webAppsStr
+                                                        "Incognito" -> incognitoStr
+                                                        else        -> shortcut.title
+                                                    }
+                                                }
+                                                CompactShortcutItem(
+                                                    title = displayTitle,
+                                                    icon = icon,
+                                                    isAccented = isAccented,
+                                                    tileStyle = viewModel.shortcutTileStyle,
+                                                    hasWallpaper = hasWallpaper,
+                                                    onClick = action
+                                                )
+                                            } else {
+                                                CompactDynamicShortcutItem(
+                                                    title = shortcut.title,
+                                                    url = shortcut.url,
+                                                    tileStyle = viewModel.shortcutTileStyle,
+                                                    hasWallpaper = hasWallpaper,
+                                                    onClick = { onNavigateTo(shortcut.url) },
+                                                    onLongClick = {
+                                                        if (!shortcut.isPermanent) {
+                                                            selectedShortcutForMenu = shortcut
+                                                            showShortcutOptionsSheet = true
+                                                        }
+                                                    }
+                                                )
                                             }
                                         }
-                                        CompactShortcutItem(
-                                            title = displayTitle,
-                                            icon = icon,
-                                            isAccented = isAccented,
-                                            tileStyle = viewModel.shortcutTileStyle,
-                                            hasWallpaper = viewModel.browserWallpaperUri != null,
-                                            onClick = action
-                                        )
                                     }
-                                    else -> {
-                                        CompactDynamicShortcutItem(
-                                            title = shortcut.title,
-                                            url = shortcut.url,
-                                            tileStyle = viewModel.shortcutTileStyle,
-                                            hasWallpaper = viewModel.browserWallpaperUri != null,
-                                            onClick = { onNavigateTo(shortcut.url) },
-                                            onLongClick = {
-                                                if (!shortcut.isPermanent) {
-                                                    selectedShortcutForMenu = shortcut
-                                                    showShortcutOptionsSheet = true
-                                                }
-                                            }
-                                        )
+                                    if (rowItems.size < effectiveCols) {
+                                        repeat(effectiveCols - rowItems.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (rowItems.size < columnsCount) {
-                            repeat(columnsCount - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    // ── Minimal page dots (only shown when > 1 page) ──
+                    if (pageCount > 1) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(pageCount) { index ->
+                                val isCurrent = pagerState.currentPage == index
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isCurrent) 16.dp else 5.dp,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                                    label = "page_dot_w_$index"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .height(5.dp)
+                                        .width(dotWidth)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isCurrent) (if (hasWallpaper || isDark) Color.White.copy(alpha = 0.85f) else accent)
+                                            else subColor.copy(alpha = 0.32f)
+                                        )
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                        }
+                                )
                             }
                         }
                     }
                 }
             }
-
-            if (hasMore || shortcutsExpanded) {
-                TextButton(
-                    onClick = { shortcutsExpanded = !shortcutsExpanded },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = if (shortcutsExpanded) "Show less" else stringResource(id = R.string.home_more),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
         }
 
-        // Recently Visited Section matching screenshot
-        "section_recents" -> if (historyList.isNotEmpty() && !viewModel.isMinimalistFocusMode && !viewModel.isIncognitoMode && (searchText.text.isEmpty() || viewModel.searchSuggestions.isEmpty())) {
+        // Recently Visited — hides duplicate URL already featured in Continue browsing
+        "section_recents" -> {
+            val activeResumeUrl = viewModel.tabs
+                .filter { it.url.startsWith("http") && !it.isIncognito }
+                .maxByOrNull { it.lastActiveTime }?.url
+                ?: historyList.firstOrNull { it.url.startsWith("http") }?.url
+            val filteredRecents = remember(historyList.toList(), activeResumeUrl) {
+                val resumeHost = activeResumeUrl?.let {
+                    try { Uri.parse(it).host?.removePrefix("www.") ?: it } catch (_: Exception) { it }
+                }
+                historyList
+                    .filter { it.url.startsWith("http") }
+                    .distinctBy {
+                        try { Uri.parse(it.url).host?.removePrefix("www.") ?: it.url } catch (_: Exception) { it.url }
+                    }
+                    .filterNot { item ->
+                        if (resumeHost == null) false
+                        else {
+                            val h = try { Uri.parse(item.url).host?.removePrefix("www.") ?: item.url } catch (_: Exception) { item.url }
+                            item.url == activeResumeUrl || h == resumeHost
+                        }
+                    }
+                    .take(10)
+            }
+            if (filteredRecents.isNotEmpty() && !viewModel.isMinimalistFocusMode && !viewModel.isIncognitoMode && (searchText.text.isEmpty() || viewModel.searchSuggestions.isEmpty())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -850,7 +979,10 @@ fun HomeScreenContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
-                    items(historyList.take(10)) { item ->
+                    items(
+                        items = filteredRecents,
+                        key = { "${it.url}_${it.timestamp}" }
+                    ) { item ->
                         val domain = remember(item.url) {
                             try { Uri.parse(item.url).host ?: item.url } catch (e: Exception) { item.url }
                         }
@@ -925,158 +1057,328 @@ fun HomeScreenContent(
                     }
                 }
             }
+            }
         }
 
-        // Privacy Shield Card — Premium redesign
+        // Omni Shield — quiet tonal row + local "Continue browsing" card
         "section_privacy" -> if (!viewModel.isMinimalistFocusMode && !viewModel.isIncognitoMode && (searchText.text.isEmpty() || viewModel.searchSuggestions.isEmpty())) {
             val isDark = viewModel.isDarkThemeEnabled
             val hasWallpaper = viewModel.browserWallpaperUri != null
-            val cardBg = if (hasWallpaper) {
-                Color(0xFF101216).copy(alpha = 0.45f)
-            } else {
-                if (isDark) Color(0xFF1C1C1E) else Color(0xFFF1F3F4)
-            }
-            val borderColor = if (hasWallpaper) {
-                Color.White.copy(alpha = 0.18f)
-            } else {
-                Color.Transparent
-            }
-            val dividerColor = if (hasWallpaper) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            val labelColor = if (hasWallpaper) Color.White.copy(alpha = 0.85f) else (if (isDark) Color(0xFF8E8E93) else Color(0xFF555555))
-            val valueColor = Color.White
+            val adBlockReady = viewModel.isAdBlockReady()
+            val adBlockOn = if (adBlockReady) viewModel.adBlockMasterEnabled else false
+            val activeShields = listOf(
+                adBlockOn,
+                viewModel.httpsOnlyMode,
+                viewModel.isFingerprintProtection,
+                viewModel.cookieBehavior == 5
+            ).count { it }
+            val totalBlocked = maxOf(
+                viewModel.trackersBlockedCount.toLong(),
+                if (adBlockReady) viewModel.adBlockManager.totalBlockedCount else 0L
+            )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(cardBg)
-                    .then(
-                        if (borderColor != Color.Transparent) {
-                            Modifier.border(0.6.dp, borderColor, RoundedCornerShape(18.dp))
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clickable { showPrivacyReportSheet = true }
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            // Local privacy-first resume item: most recent non-blank tab, else latest history item.
+            val resumeTab = remember(viewModel.tabs.toList(), viewModel.activeTabId) {
+                viewModel.tabs
+                    .filter { it.url.startsWith("http") && !it.isIncognito }
+                    .maxByOrNull { it.lastActiveTime }
+            }
+            val resumeHistory = remember(historyList.toList(), resumeTab) {
+                if (resumeTab != null) null
+                else historyList.firstOrNull { it.url.startsWith("http") }
+            }
+            val resumeUrl = resumeTab?.url ?: resumeHistory?.url
+            val resumeTimestamp = resumeTab?.lastActiveTime ?: resumeHistory?.timestamp ?: 0L
+            val resumeIsHttps = resumeUrl?.startsWith("https://") == true
+            val resumeDisplayUrl = remember(resumeUrl) {
+                if (resumeUrl == null) null
+                else try {
+                    val uri = Uri.parse(resumeUrl)
+                    val host = (uri.host ?: resumeUrl).removePrefix("www.")
+                    val path = uri.encodedPath?.takeIf { it != "/" && it.isNotBlank() } ?: ""
+                    if (path.isNotEmpty()) "$host${path.take(26)}" else host
+                } catch (_: Exception) {
+                    resumeUrl.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+                }
+            }
+            val resumeRelativeTime = remember(resumeTimestamp) {
+                if (resumeTimestamp <= 0L) ""
+                else {
+                    val mins = ((System.currentTimeMillis() - resumeTimestamp) / 60_000L).coerceAtLeast(0L)
+                    when {
+                        mins < 1L -> "Just now"
+                        mins < 60L -> "${mins}m ago"
+                        mins < 1440L -> "${mins / 60L}h ago"
+                        mins < 2880L -> "Yesterday"
+                        else -> "${mins / 1440L}d ago"
+                    }
+                }
+            }
+            val resumeTitle = remember(resumeTab?.title, resumeHistory?.title, resumeDisplayUrl) {
+                val raw = resumeTab?.title?.takeIf { it.isNotBlank() && it != "New Tab" }
+                    ?: resumeHistory?.title?.takeIf { it.isNotBlank() }
+                    ?: resumeDisplayUrl
+                    ?: ""
+                // Clean common verbose SEO suffixes after '|' when a clean headline exists before it
+                val trimmed = raw.substringBefore(" | ").trim()
+                if (trimmed.length >= 12) trimmed else raw.trim()
+            }
+            val resumeDomain = remember(resumeUrl) {
+                resumeUrl?.let {
+                    try { Uri.parse(it).host?.removePrefix("www.") ?: it } catch (_: Exception) { it }
+                }
+            }
+
+            val cardBg = when {
+                hasWallpaper -> Color(0xFF12141A).copy(alpha = 0.54f)
+                viewModel.isAmoledMode -> Color(0xFF111317)
+                isDark -> Color(0xFF20232A)
+                else -> Color(0xFFFFFFFF)
+            }
+            val titleColor = if (hasWallpaper || isDark) Color(0xFFF3F5F8) else Color(0xFF14161B)
+            val subColor = if (hasWallpaper) Color.White.copy(alpha = 0.72f) else (if (isDark) Color(0xFF9AA1AC) else Color(0xFF5F6570))
+            val accent = MaterialTheme.colorScheme.primary
+            val pillBg = when {
+                activeShields == 0 -> if (hasWallpaper || isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                hasWallpaper -> accent.copy(alpha = 0.24f)
+                isDark -> accent.copy(alpha = 0.16f)
+                else -> accent.copy(alpha = 0.12f)
+            }
+            val pillText = if (activeShields == 0) subColor else accent
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Top row: status + cta
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = if (hasWallpaper) Color.White.copy(alpha = 0.90f) else (if (isDark) Color(0xFF8E8E93) else Color(0xFF6E6E73)),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.home_shield_active),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (hasWallpaper) Color.White.copy(alpha = 0.90f) else (if (isDark) Color(0xFF8E8E93) else Color(0xFF555555))
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_view_report_short),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(10.dp)
-                            )
-                        }
+                // ── Local "Continue browsing" card ──
+                if (resumeUrl != null && resumeTitle.isNotBlank() && resumeDomain != null && resumeDisplayUrl != null) {
+                    val resumeInteraction = remember { MutableInteractionSource() }
+                    val isResumePressed by resumeInteraction.collectIsPressedAsState()
+                    val resumeScale by animateFloatAsState(
+                        targetValue = if (isResumePressed) 0.98f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                        label = "resume_card_press"
+                    )
+                    val resumeFavicon = remember(resumeDomain) {
+                        "https://www.google.com/s2/favicons?sz=128&domain=$resumeDomain"
                     }
+                    val domainInitial = resumeDomain.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                    val thumbBitmap = resumeTab?.suspendThumbnail
 
-                    // Stats row - horizontal side-by-side layout
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = resumeScale
+                                scaleY = resumeScale
+                            }
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(cardBg)
+                            .clickable(
+                                interactionSource = resumeInteraction,
+                                indication = null
+                            ) { onNavigateTo(resumeUrl) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Trackers Blocked
                         Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = "Continue browsing",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 0.1.sp,
+                                color = subColor
                             )
-                            Column {
+                            if (resumeRelativeTime.isNotEmpty()) {
                                 Text(
-                                    text = "${viewModel.trackersBlockedCount}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = valueColor
-                                )
-                                Text(
-                                    text = stringResource(R.string.home_trackers_blocked),
-                                    fontSize = 10.sp,
-                                    color = labelColor,
-                                    fontWeight = FontWeight.Medium
+                                    text = resumeRelativeTime,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = subColor.copy(alpha = 0.85f)
                                 )
                             }
                         }
 
-                        // Vertical divider
-                        Box(
-                            modifier = Modifier
-                                .width(0.6.dp)
-                                .height(26.dp)
-                                .background(dividerColor)
-                                .align(Alignment.CenterVertically)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(13.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (hasWallpaper || isDark) Color(0xFF0E1014)
+                                        else Color(0xFFEDF1F7)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (thumbBitmap != null) {
+                                    Image(
+                                        bitmap = thumbBitmap.asImageBitmap(),
+                                        contentDescription = resumeTitle,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    var iconLoaded by remember(resumeFavicon) { mutableStateOf(false) }
+                                    if (!iconLoaded) {
+                                        Text(
+                                            text = domainInitial,
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accent
+                                        )
+                                    }
+                                    coil.compose.AsyncImage(
+                                        model = coil.request.ImageRequest.Builder(LocalContext.current)
+                                            .data(resumeFavicon)
+                                            .size(128, 128)
+                                            .crossfade(true)
+                                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                                            .build(),
+                                        contentDescription = resumeTitle,
+                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)),
+                                        onSuccess = { iconLoaded = true },
+                                        onError = { iconLoaded = false }
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = resumeTitle,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = (-0.2).sp,
+                                    lineHeight = 19.sp,
+                                    color = titleColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (resumeIsHttps) Icons.Rounded.Lock else Icons.Rounded.Language,
+                                        contentDescription = null,
+                                        tint = subColor.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = resumeDisplayUrl,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = subColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (hasWallpaper || isDark) Color.White.copy(alpha = 0.08f)
+                                        else Color.Black.copy(alpha = 0.05f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Resume",
+                                    tint = titleColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ── Calm Omni Shield Row with subtle tonal pill ──
+                val cardInteraction = remember { MutableInteractionSource() }
+                val isCardPressed by cardInteraction.collectIsPressedAsState()
+                val cardScale by animateFloatAsState(
+                    targetValue = if (isCardPressed) 0.98f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                    label = "shield_card_press"
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                        }
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .clickable(
+                            interactionSource = cardInteraction,
+                            indication = null
+                        ) { showPrivacyReportSheet = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = if (activeShields > 0) (if (hasWallpaper || isDark) Color(0xFFE5EAF2) else accent) else subColor,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = if (totalBlocked == 0L) "Omni Shield" else "${formatCompactCount(totalBlocked)} trackers prevented",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-
-                        // Data Saved
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Speed,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "${(viewModel.trackersBlockedCount * 1.5).toInt()} MB",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = valueColor
-                                )
-                                Text(
-                                    text = stringResource(R.string.home_data_saved),
-                                    fontSize = 10.sp,
-                                    color = labelColor,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
+                        Text(
+                            text = if (totalBlocked == 0L) {
+                                if (activeShields == 0) "Protections paused · Tap to manage"
+                                else "On-device tracker protection"
+                            } else {
+                                "${formatEstDataSaved(totalBlocked)} saved · ${formatEstTimeSaved(totalBlocked)} faster"
+                            },
+                            fontSize = 12.sp,
+                            color = subColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Text(
+                        text = when (activeShields) {
+                            4 -> "Full"
+                            0 -> "Off"
+                            else -> "$activeShields/4"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pillText,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillBg)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -1427,305 +1729,38 @@ fun HomeScreenContent(
         }
     }
 
-    // ── Premium Privacy Protection Report Sheet ─────────────────────────────────
+    // ── Unified Omni Shield Sheet ────────────────────────────────────────────
     if (showPrivacyReportSheet) {
-        val isDark = viewModel.isDarkThemeEnabled
-        val sheetBg   = if (isDark) Color(0xFF161616) else Color(0xFFFAFAFA)
-        val cardBg    = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
-        val borderCol = if (isDark) Color(0xFF2A2A2A) else Color(0xFFEAEAEA)
-        val titleCol  = if (isDark) Color(0xFFFFFFFF) else Color(0xFF111111)
-        val subCol    = if (isDark) Color(0xFF9A9A9A) else Color(0xFF888888)
-        val labelCol  = if (isDark) Color(0xFF707070) else Color(0xFF999999)
-
-        ModalBottomSheet(
-            onDismissRequest = { showPrivacyReportSheet = false },
-            containerColor = sheetBg,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 10.dp, bottom = 8.dp)
-                        .width(32.dp).height(3.dp)
-                        .clip(CircleShape)
-                        .background(if (isDark) Color(0xFF3A3A3A) else Color(0xFFCCCCCC))
-                )
-            }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Spacer(Modifier.height(4.dp))
-
-                // ── Header ──────────────────────────────────────────────
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.privacy_report_title),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.3).sp,
-                            color = titleCol
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = subCol,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.privacy_report_all_shields_active),
-                                fontSize = 12.sp,
-                                color = subCol
-                            )
-                        }
-                    }
-                }
-
-                // ── Summary Stats Cards ──────────────────────────────────
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Trackers Blocked card
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cardBg)
-                            .border(0.5.dp, borderCol, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "${viewModel.trackersBlockedCount}",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.8).sp,
-                            color = titleCol
-                        )
-                        Text(
-                            text = stringResource(R.string.home_trackers_blocked),
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = labelCol
-                        )
-                    }
-                    // Data Saved card
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cardBg)
-                            .border(0.5.dp, borderCol, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Speed,
-                            contentDescription = null,
-                            tint = if (isDark) Color(0xFF888888) else Color(0xFF999999),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "${(viewModel.trackersBlockedCount * 1.5).toInt()} MB",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.8).sp,
-                            color = titleCol
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_report_bandwidth_saved),
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = labelCol
-                        )
-                    }
-                }
-
-                // ── Active Shields Section ──────────────────────────────
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.privacy_report_active_shields),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = labelCol
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cardBg)
-                            .border(0.5.dp, borderCol, RoundedCornerShape(14.dp))
-                    ) {
-                        val shields = listOf(
-                            Triple(Icons.Rounded.Block, stringResource(R.string.privacy_shield_ad_tracker_blocking), stringResource(R.string.privacy_shield_ad_tracker_desc, viewModel.trackersBlockedCount)),
-                            Triple(Icons.Rounded.Lock, stringResource(R.string.privacy_shield_https_enforcement), stringResource(R.string.privacy_shield_https_desc)),
-                            Triple(Icons.Rounded.Fingerprint, stringResource(R.string.privacy_shield_fingerprint), stringResource(R.string.privacy_shield_fingerprint_desc)),
-                            Triple(Icons.Rounded.Cookie, stringResource(R.string.privacy_shield_cookie_isolation), stringResource(R.string.privacy_shield_cookie_desc))
-                        )
-                        shields.forEachIndexed { index, (icon, title, subtitle) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (isDark) Color(0xFF707070) else Color(0xFFAAAAAA),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = title,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = titleCol
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        fontSize = 11.sp,
-                                        color = subCol,
-                                        modifier = Modifier.padding(top = 1.dp)
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = stringResource(R.string.privacy_report_active),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            if (index < shields.size - 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.5.dp)
-                                        .padding(horizontal = 14.dp)
-                                        .background(borderCol)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ── Recently Blocked Trackers ────────────────────────────
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.privacy_report_recently_blocked),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = labelCol
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cardBg)
-                            .border(0.5.dp, borderCol, RoundedCornerShape(14.dp))
-                    ) {
-                        val trackers = listOf(
-                            Triple("google-analytics.com", stringResource(R.string.privacy_cat_analytics), 14),
-                            Triple("doubleclick.net", stringResource(R.string.privacy_cat_advertising), 9),
-                            Triple("connect.facebook.net", stringResource(R.string.privacy_cat_social), 6),
-                            Triple("amazon-adsystem.com", stringResource(R.string.privacy_cat_retargeting), 4),
-                            Triple("scorecardresearch.com", stringResource(R.string.privacy_cat_market_research), 2)
-                        )
-                        trackers.forEachIndexed { idx, (domain, category, count) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = domain,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = titleCol
-                                    )
-                                    Text(
-                                        text = category,
-                                        fontSize = 11.sp,
-                                        color = subCol,
-                                        modifier = Modifier.padding(top = 1.dp)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "$count",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isDark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
-                                    )
-                                }
-                            }
-                            if (idx < trackers.size - 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.5.dp)
-                                        .padding(horizontal = 14.dp)
-                                        .background(borderCol)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        } // end outer background Column
+        OmniShieldSheet(
+            viewModel = viewModel,
+            onDismissRequest = { showPrivacyReportSheet = false }
+        )
     }
+    } // end CompositionLocalProvider
 
     if (showCustomizationSheet) {
+        val isIncognito = viewModel.isIncognitoMode
+        val isSheetDark = viewModel.isDarkThemeEnabled || isIncognito
+        val sheetBg = when {
+            isIncognito -> Color(0xFF151120)
+            viewModel.isAmoledMode -> Color(0xFF000000)
+            isSheetDark -> Color(0xFF141518)
+            else -> Color.White
+        }
+        val sheetCardBg = when {
+            isIncognito -> Color(0xFF201A30)
+            isSheetDark -> Color(0xFF1C1C1E)
+            else -> Color(0xFFF2F2F7)
+        }
+        val sheetDivider = when {
+            isIncognito -> Color(0xFF302845)
+            isSheetDark -> Color(0xFF2C2C2E)
+            else -> Color(0xFFE5E5EA)
+        }
         ModalBottomSheet(
             onDismissRequest = { onShowCustomizationSheetChange(false) },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color.White,
+            containerColor = sheetBg,
             dragHandle = {
                 Box(
                     modifier = Modifier
@@ -1733,7 +1768,7 @@ fun HomeScreenContent(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF3A3A3C) else Color(0xFFC7C7CC))
+                        .background(if (isSheetDark) Color(0xFF3A3A3C) else Color(0xFFC7C7CC))
                 )
             }
         ) {
@@ -1751,11 +1786,11 @@ fun HomeScreenContent(
                     text = stringResource(R.string.customize_home_title),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                    color = if (isSheetDark) Color.White else Color(0xFF1C1C1E),
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
 
-                HorizontalDivider(color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                HorizontalDivider(color = sheetDivider)
 
                 Spacer(Modifier.height(16.dp))
 
@@ -1772,7 +1807,7 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(sheetCardBg)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -1809,7 +1844,7 @@ fun HomeScreenContent(
                                     text = stringResource(R.string.wallpaper_store_gallery),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                    color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                                 )
                                 Text(
                                     text = stringResource(R.string.wallpaper_store_gallery_desc),
@@ -1826,7 +1861,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(color = sheetDivider)
 
                     // Wallpaper Dim Slider
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1839,7 +1874,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.wallpaper_dim_label),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = "${if (viewModel.wallpaperDim < 0) 0 else (viewModel.wallpaperDim * 100).toInt()}%",
@@ -1871,7 +1906,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.wallpaper_blur_label),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = "${viewModel.wallpaperBlur.toInt()} dp",
@@ -1908,7 +1943,7 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(sheetCardBg)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1962,7 +1997,7 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(sheetCardBg)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1989,7 +2024,7 @@ fun HomeScreenContent(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primary
-                                        else if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                                        else sheetDivider
                                     )
                                     .clickable { viewModel.saveShortcutTileStyle(context, style) },
                                 contentAlignment = Alignment.Center
@@ -1998,7 +2033,7 @@ fun HomeScreenContent(
                                     text = label,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) Color.White else if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                    color = if (isSelected) Color.White else if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                                 )
                             }
                         }
@@ -2020,7 +2055,7 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(sheetCardBg)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -2035,7 +2070,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.home_screen_ui_scale),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = "${(viewModel.homeUiScale * 100).toInt()}%",
@@ -2059,7 +2094,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(color = sheetDivider)
 
                     // App Nav Scaler (from Appearance Settings)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2072,7 +2107,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.app_nav_scaler),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = "${(viewModel.uiScale * 100).toInt()}%",
@@ -2112,7 +2147,7 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                        .background(sheetCardBg)
                 ) {
                     // Toggle: Show Logo
                     Row(
@@ -2127,7 +2162,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.show_logo),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.show_logo_desc),
@@ -2145,7 +2180,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
 
                     // Toggle: Show Shortcuts
                     Row(
@@ -2160,7 +2195,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.show_shortcuts),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.show_shortcuts_desc),
@@ -2178,7 +2213,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
 
                     // Toggle: Show Recents
                     Row(
@@ -2193,7 +2228,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.show_recents),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.show_recents_desc),
@@ -2211,7 +2246,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
 
                     // Toggle: Search bar at bottom (new home layout)
                     Row(
@@ -2226,7 +2261,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.home_search_bar_bottom),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.home_search_bar_bottom_desc),
@@ -2241,7 +2276,7 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
 
                     // Toggle: Show Privacy Stats Widget
                     Row(
@@ -2256,7 +2291,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.privacy_stats_widget),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.privacy_stats_widget_desc),
@@ -2274,7 +2309,37 @@ fun HomeScreenContent(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = if (viewModel.isDarkThemeEnabled) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
+
+                    // Toggle: Seasonal Celebration (Christmas snow & festive logo accent)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_seasonal_snow),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
+                            )
+                            Text(
+                                text = stringResource(R.string.home_seasonal_snow_desc),
+                                fontSize = 12.sp,
+                                color = Color(0xFF8E8E93)
+                            )
+                        }
+                        Switch(
+                            checked = viewModel.isSeasonalThemeEnabled,
+                            onCheckedChange = { viewModel.saveSeasonalTheme(context, it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp), color = sheetDivider)
 
                     // Toggle: Minimalist Focus Mode
                     Row(
@@ -2289,7 +2354,7 @@ fun HomeScreenContent(
                                 text = stringResource(R.string.minimalist_focus_mode),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E)
+                                color = if (isSheetDark) Color.White else Color(0xFF1C1C1E)
                             )
                             Text(
                                 text = stringResource(R.string.minimalist_focus_mode_desc),
@@ -2331,8 +2396,24 @@ private fun HomeSearchField(
     OutlinedTextField(
         value = searchText,
         onValueChange = onSearchTextChange,
-        modifier = modifier.onFocusChanged { onFocusChanged(it.isFocused) },
-        placeholder = { Text(stringResource(id = R.string.search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) },
+        modifier = modifier
+            .heightIn(min = 58.dp)
+            .onFocusChanged { onFocusChanged(it.isFocused) },
+        placeholder = {
+            val isIncognito = viewModel.isIncognitoMode
+            val hasWallpaper = viewModel.browserWallpaperUri != null && !isIncognito
+            Text(
+                stringResource(id = R.string.search_placeholder),
+                color = when {
+                    isIncognito -> Color(0xFFA8A0BD)
+                    hasWallpaper -> Color.White.copy(alpha = 0.72f)
+                    viewModel.isDarkThemeEnabled -> Color(0xFFB3B9C5)
+                    else -> Color(0xFF5F6570)
+                },
+                fontSize = 16.5.sp,
+                fontWeight = FontWeight.Normal
+            )
+        },
         leadingIcon = {
             var expanded by remember { mutableStateOf(false) }
             val currentEngine = viewModel.selectedSearchEngine
@@ -2487,15 +2568,33 @@ private fun HomeSearchField(
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-        shape = RoundedCornerShape(24.dp),
+        shape = CircleShape,
         singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.Normal
+        ),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
-            unfocusedTextColor = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
-            focusedBorderColor = Color.Transparent,
+            focusedTextColor = if (viewModel.isIncognitoMode || viewModel.isDarkThemeEnabled || viewModel.browserWallpaperUri != null) Color.White else Color(0xFF14161A),
+            unfocusedTextColor = if (viewModel.isIncognitoMode || viewModel.isDarkThemeEnabled || viewModel.browserWallpaperUri != null) Color.White else Color(0xFF14161A),
+            focusedBorderColor = (if (viewModel.isIncognitoMode) Color(0xFFCBB2FF) else MaterialTheme.colorScheme.primary).copy(alpha = 0.55f),
             unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF1F3F4),
-            unfocusedContainerColor = if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF1F3F4)
+            focusedContainerColor = when {
+                viewModel.isIncognitoMode -> Color(0xFF282238)
+                viewModel.browserWallpaperUri != null -> Color(0xFF12141A).copy(alpha = 0.68f)
+                viewModel.isAmoledMode -> Color(0xFF1E2128)
+                viewModel.isDarkThemeEnabled -> Color(0xFF2B303A)
+                viewModel.isCreamyMode -> Color(0xFFEDE7DE)
+                else -> Color(0xFFE6ECF5)
+            },
+            unfocusedContainerColor = when {
+                viewModel.isIncognitoMode -> Color(0xFF211C2F)
+                viewModel.browserWallpaperUri != null -> Color(0xFF12141A).copy(alpha = 0.56f)
+                viewModel.isAmoledMode -> Color(0xFF1A1D23)
+                viewModel.isDarkThemeEnabled -> Color(0xFF272C35)
+                viewModel.isCreamyMode -> Color(0xFFEFEAE2)
+                else -> Color(0xFFE9EEF6)
+            }
         )
     )
 }
@@ -2512,7 +2611,11 @@ private fun HomeSearchSuggestions(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = if (viewModel.isDarkThemeEnabled) Color(0xFF1C1C1E) else Color(0xFFF1F3F4),
+        color = when {
+            viewModel.isIncognitoMode -> Color(0xFF1D1829)
+            viewModel.isDarkThemeEnabled -> Color(0xFF1C1C1E)
+            else -> Color(0xFFF1F3F4)
+        },
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
     ) {
         Column(
@@ -2535,7 +2638,7 @@ private fun HomeSearchSuggestions(
                     )
                     Text(
                         text = suggestion,
-                        color = if (viewModel.isDarkThemeEnabled) Color.White else Color(0xFF1C1C1E),
+                        color = if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color.White else Color(0xFF1C1C1E),
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -2565,31 +2668,50 @@ fun CompactShortcutItem(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     isAccented: Boolean = false,
+    isAddButton: Boolean = false,
     tileStyle: String = "Circle",
     hasWallpaper: Boolean = false,
     onClick: () -> Unit
 ) {
     val tileShape: androidx.compose.ui.graphics.Shape = when (tileStyle) {
-        "Squircle" -> RoundedCornerShape(14.dp)
-        "Square"   -> RoundedCornerShape(6.dp)
-        "Glass"    -> RoundedCornerShape(14.dp)
-        else       -> CircleShape
+        "Squircle" -> RoundedCornerShape(16.dp)
+        "Square"   -> RoundedCornerShape(8.dp)
+        "Glass"    -> RoundedCornerShape(16.dp)
+        else       -> RoundedCornerShape(16.dp)
     }
     val isGlass = tileStyle == "Glass"
+    val accent = MaterialTheme.colorScheme.primary
     val tileBg = when {
-        isAccented -> MaterialTheme.colorScheme.primary
-        hasWallpaper || isGlass -> Color(0xFF101216).copy(alpha = 0.40f)
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        isAddButton -> MaterialTheme.colorScheme.onSurface.copy(alpha = if (hasWallpaper) 0.14f else 0.03f)
+        isAccented -> accent.copy(alpha = if (hasWallpaper) 0.28f else 0.14f)
+        hasWallpaper || isGlass -> Color(0xFF0E1014).copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     }
+    val tileBorder = when {
+        isAddButton -> if (hasWallpaper) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+        hasWallpaper || isGlass -> Color.White.copy(alpha = 0.16f)
+        else -> Color.Transparent
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+        label = "shortcut_press"
+    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
         modifier = Modifier
-            .width(62.dp)
+            .width(72.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clickable(
                 indication = null,
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                interactionSource = interactionSource,
                 onClick = onClick
             )
     ) {
@@ -2599,7 +2721,7 @@ fun CompactShortcutItem(
                 .clip(tileShape)
                 .background(tileBg)
                 .then(
-                    if (hasWallpaper || isGlass) Modifier.border(0.5.dp, Color.White.copy(alpha = 0.18f), tileShape)
+                    if (tileBorder != Color.Transparent) Modifier.border(0.9.dp, tileBorder, tileShape)
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -2607,17 +2729,22 @@ fun CompactShortcutItem(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = if (isAccented || hasWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp)
+                tint = when {
+                    isAccented -> if (hasWallpaper) Color.White else accent
+                    isAddButton -> if (hasWallpaper) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    hasWallpaper -> Color.White
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+                },
+                modifier = Modifier.size(21.dp)
             )
         }
         Text(
             text = title,
-            color = if (hasWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
+            color = if (hasWallpaper) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-            letterSpacing = (-0.25).sp,
+            letterSpacing = (-0.1).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -2654,21 +2781,48 @@ fun CompactDynamicShortcutItem(
         }
     }
     val tileShape: androidx.compose.ui.graphics.Shape = when (tileStyle) {
-        "Squircle" -> RoundedCornerShape(14.dp)
-        "Square"   -> RoundedCornerShape(6.dp)
-        "Glass"    -> RoundedCornerShape(14.dp)
-        else       -> CircleShape
+        "Squircle" -> RoundedCornerShape(16.dp)
+        "Square"   -> RoundedCornerShape(8.dp)
+        "Glass"    -> RoundedCornerShape(16.dp)
+        else       -> RoundedCornerShape(16.dp)
     }
     val isGlass = tileStyle == "Glass"
     val tileBg = when {
-        hasWallpaper || isGlass -> Color(0xFF101216).copy(alpha = 0.40f)
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        hasWallpaper || isGlass -> Color(0xFF0E1014).copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     }
+    val tileBorder = when {
+        hasWallpaper || isGlass -> Color.White.copy(alpha = 0.16f)
+        else -> Color.Transparent
+    }
+    val initial = remember(domain, title) {
+        (title.firstOrNull() ?: domain.removePrefix("www.").firstOrNull() ?: '•').uppercaseChar().toString()
+    }
+    val monogramBg = remember(domain) {
+        val palette = listOf(
+            Color(0xFF3B82F6), Color(0xFF10B981), Color(0xFFEF4444),
+            Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF06B6D4)
+        )
+        palette[(domain.hashCode() and 0x7FFFFFFF) % palette.size]
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+        label = "dyn_shortcut_press"
+    )
+    var faviconLoaded by remember(faviconUrl) { mutableStateOf(false) }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = Modifier.width(62.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier
+            .width(72.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
     ) {
         Box(
             modifier = Modifier
@@ -2676,31 +2830,54 @@ fun CompactDynamicShortcutItem(
                 .clip(tileShape)
                 .background(tileBg)
                 .then(
-                    if (hasWallpaper || isGlass) Modifier.border(0.5.dp, Color.White.copy(alpha = 0.18f), tileShape)
+                    if (tileBorder != Color.Transparent) Modifier.border(0.9.dp, tileBorder, tileShape)
                     else Modifier
                 )
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                ),
             contentAlignment = Alignment.Center
         ) {
+            if (!faviconLoaded) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(monogramBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initial,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             coil.compose.AsyncImage(
                 model = coil.request.ImageRequest.Builder(LocalContext.current)
                     .data(faviconUrl)
-                    .size(64, 64)
+                    .size(96, 96)
                     .crossfade(true)
-                    .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
                     .build(),
                 contentDescription = title,
-                modifier = Modifier.size(26.dp).clip(tileShape),
-                error = androidx.compose.ui.res.painterResource(id = android.R.drawable.ic_menu_compass)
+                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
+                onSuccess = { faviconLoaded = true },
+                onError = { faviconLoaded = false }
             )
         }
         Text(
             text = title,
-            color = if (hasWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
+            color = if (hasWallpaper) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-            letterSpacing = (-0.25).sp,
+            letterSpacing = (-0.1).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

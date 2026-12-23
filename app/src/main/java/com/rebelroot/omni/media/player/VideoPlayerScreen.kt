@@ -848,7 +848,7 @@ fun VideoPlayerScreen(
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
                                 allowFileAccess = false
-                                mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             }
                             webViewClient = android.webkit.WebViewClient()
                             webChromeClient = object : android.webkit.WebChromeClient() {
@@ -2840,29 +2840,36 @@ data class TrackOption(
     val mediaTrackGroup: androidx.media3.common.TrackGroup
 )
 
+private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,32}$")
+
 private fun getYouTubeVideoId(url: String): String? {
     val clean = url.trim()
-    if (clean.contains("youtube.com/watch")) {
-        return try { android.net.Uri.parse(clean).getQueryParameter("v") } catch(e: Exception) { null }
+    val candidate = when {
+        clean.contains("youtube.com/watch") -> {
+            try { android.net.Uri.parse(clean).getQueryParameter("v") } catch (_: Exception) { null }
+        }
+        clean.contains("youtu.be/") -> {
+            clean.substringAfter("youtu.be/").substringBefore("?").substringBefore("/")
+        }
+        clean.contains("youtube.com/shorts/") -> {
+            clean.substringAfter("youtube.com/shorts/").substringBefore("?").substringBefore("/")
+        }
+        clean.contains("youtube.com/embed/") -> {
+            clean.substringAfter("youtube.com/embed/").substringBefore("?").substringBefore("/")
+        }
+        clean.contains("youtube.com/live/") -> {
+            clean.substringAfter("youtube.com/live/").substringBefore("?").substringBefore("/")
+        }
+        clean.contains("googlevideo.com") -> {
+            // googlevideo.com stream URLs don't reliably contain the video_id; rely on page URL instead
+            try {
+                android.net.Uri.parse(clean).getQueryParameter("video_id")
+                    ?: android.net.Uri.parse(clean).getQueryParameter("docid")
+                    ?: android.net.Uri.parse(clean).getQueryParameter("id")
+            } catch (_: Exception) { null }
+        }
+        else -> null
     }
-    if (clean.contains("youtu.be/")) {
-        return clean.substringAfter("youtu.be/").substringBefore("?").substringBefore("/")
-    }
-    if (clean.contains("youtube.com/shorts/")) {
-        return clean.substringAfter("youtube.com/shorts/").substringBefore("?").substringBefore("/")
-    }
-    if (clean.contains("youtube.com/embed/")) {
-        return clean.substringAfter("youtube.com/embed/").substringBefore("?").substringBefore("/")
-    }
-    if (clean.contains("youtube.com/live/")) {
-        return clean.substringAfter("youtube.com/live/").substringBefore("?").substringBefore("/")
-    }
-    if (clean.contains("googlevideo.com")) {
-        // googlevideo.com stream URLs don't reliably contain the video_id; rely on page URL instead
-        return try { android.net.Uri.parse(clean).getQueryParameter("video_id")
-            ?: android.net.Uri.parse(clean).getQueryParameter("docid")
-            ?: android.net.Uri.parse(clean).getQueryParameter("id") } catch(e: Exception) { null }
-    }
-    return null
+    return candidate?.takeIf { YOUTUBE_VIDEO_ID_REGEX.matches(it) }
 }
 

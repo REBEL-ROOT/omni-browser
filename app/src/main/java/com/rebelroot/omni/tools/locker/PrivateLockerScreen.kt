@@ -696,10 +696,19 @@ fun LockerLockScreen(
                                                     }
                                                 }
                                                 LockSetupStep.UNLOCK -> {
-                                                    if (pinManager.verifyPin(pinInput)) {
+                                                    val lockoutSec = pinManager.getRemainingLockoutSeconds()
+                                                    if (lockoutSec > 0L) {
+                                                        errorMessage = "Too many attempts. Try again in ${lockoutSec}s."
+                                                        pinInput = ""
+                                                    } else if (pinManager.verifyPin(pinInput)) {
                                                         onUnlockSuccess()
                                                     } else {
-                                                        errorMessage = "Incorrect PIN."
+                                                        val newLockout = pinManager.getRemainingLockoutSeconds()
+                                                        errorMessage = if (newLockout > 0L) {
+                                                            "Too many attempts. Try again in ${newLockout}s."
+                                                        } else {
+                                                            "Incorrect PIN."
+                                                        }
                                                         pinInput = ""
                                                     }
                                                 }
@@ -767,10 +776,19 @@ fun LockerLockScreen(
                                             }
                                         }
                                         LockSetupStep.UNLOCK -> {
-                                            if (pinManager.verifyPin(pinInput)) {
+                                            val lockoutSec = pinManager.getRemainingLockoutSeconds()
+                                            if (lockoutSec > 0L) {
+                                                errorMessage = "Too many attempts. Try again in ${lockoutSec}s."
+                                                pinInput = ""
+                                            } else if (pinManager.verifyPin(pinInput)) {
                                                 onUnlockSuccess()
                                             } else {
-                                                errorMessage = "Incorrect PIN."
+                                                val newLockout = pinManager.getRemainingLockoutSeconds()
+                                                errorMessage = if (newLockout > 0L) {
+                                                    "Too many attempts. Try again in ${newLockout}s."
+                                                } else {
+                                                    "Incorrect PIN."
+                                                }
                                                 pinInput = ""
                                             }
                                         }

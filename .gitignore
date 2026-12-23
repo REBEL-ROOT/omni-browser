@@ -99,3 +99,9 @@ graph.html
 GRAPH_REPORT.md
 graph.json
 
+# Internal agent / engineering audit docs (keep local only)
+docs/COMPETITIVE_ANALYSIS.md
+docs/sync/rebaseline-report.md
+docs/sync/release-signoff.md
+docs/sync/security-audit.md
+

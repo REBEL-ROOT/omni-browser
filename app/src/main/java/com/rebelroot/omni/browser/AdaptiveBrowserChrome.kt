@@ -591,18 +591,6 @@ fun AdaptiveTabletToolbar(
                                 tint = colors.content,
                                 modifier = Modifier.size(metrics.toolbarIconSize)
                             )
-                            if (hasActiveUserExtensions) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .offset(x = 1.dp, y = (-1).dp)
-                                        .background(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape
-                                        )
-                                        .border(1.dp, MaterialTheme.colorScheme.background, CircleShape)
-                                )
-                            }
                         }
                     }
                 }

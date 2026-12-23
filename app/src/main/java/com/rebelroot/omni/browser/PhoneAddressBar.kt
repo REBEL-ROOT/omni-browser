@@ -332,15 +332,6 @@ fun PhoneAddressBar(
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(config.innerIconSize)
                     )
-                    if (hasActiveUserExtensions) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(Color(0xFF8B5CF6), androidx.compose.foundation.shape.CircleShape)
-                                .align(Alignment.TopEnd)
-                                .offset(x = 2.dp, y = (-2).dp)
-                        )
-                    }
                 }
             }
             "bookmarks" -> IconButton(onClick = onOpenBookmarks, modifier = Modifier.size(config.barIconSize)) {
@@ -818,15 +809,6 @@ if (viewModel.chromeNavBarEnabled) {
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(config.innerIconSize)
                     )
-                    if (hasActiveUserExtensions) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(Color(0xFF8B5CF6), androidx.compose.foundation.shape.CircleShape)
-                                .align(Alignment.TopEnd)
-                                .offset(x = 2.dp, y = (-2).dp)
-                        )
-                    }
                 }
             }
         }
@@ -959,7 +941,7 @@ if (viewModel.chromeNavBarEnabled) {
                     .padding(horizontal = config.paddingHorizontal)
                     .offset(y = if (isBottom) (-4).dp else 4.dp),
             shape = RoundedCornerShape(12.dp),
-            color = if (viewModel.isAmoledMode) Color(0xFF0C0D10) else if (viewModel.isDarkThemeEnabled) Color(0xFF20222A) else Color(0xFFF2F4F7),
+            color = if (viewModel.isAmoledMode && !viewModel.isIncognitoMode) Color(0xFF0C0D10) else if (viewModel.isDarkThemeEnabled || viewModel.isIncognitoMode) Color(0xFF16181D) else Color(0xFFF4F6FA),
             tonalElevation = 2.dp,
             shadowElevation = 4.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

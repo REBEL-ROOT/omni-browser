@@ -1076,7 +1076,7 @@ internal fun preparePatchedExtensionInstallUrl(url: String, context: Context): S
         if (!cacheDir.exists()) cacheDir.mkdirs()
         val tmpXpi = java.io.File(cacheDir, "ext_${System.currentTimeMillis()}.xpi")
         when {
-            url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> {
+            url.startsWith("https://", ignoreCase = true) -> {
                 val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                     connectTimeout = 15000
                     readTimeout = 30000
@@ -1091,8 +1091,12 @@ internal fun preparePatchedExtensionInstallUrl(url: String, context: Context): S
             }
             url.startsWith("file://", ignoreCase = true) -> {
                 val srcPath = android.net.Uri.parse(url).path ?: return url
-                val srcFile = java.io.File(srcPath)
-                if (!srcFile.exists()) return url
+                val srcFile = java.io.File(srcPath).canonicalFile
+                val allowedCache = context.cacheDir.canonicalPath
+                val allowedFiles = context.filesDir.canonicalPath
+                if (!srcFile.exists() || (!srcFile.path.startsWith(allowedCache) && !srcFile.path.startsWith(allowedFiles))) {
+                    return url
+                }
                 srcFile.copyTo(tmpXpi, overwrite = true)
             }
             else -> return url
@@ -1486,7 +1490,11 @@ internal fun BrowserViewModel.setupNativeAppMessageDelegate(extension: WebExtens
                     // Run on main thread because we are updating a Compose MutableStateList
                     viewModelScope.launch(Dispatchers.Main) {
                         if (level == "READER_TTS_CONTENT") {
-                            speakText(msg)
+                            if (consumePendingReaderTts()) {
+                                speakText(msg)
+                            } else {
+                                Log.w(TAG, "🛡️ Blocked unsolicited READER_TTS_CONTENT message")
+                            }
                         } else {
                             consoleLogs.add(BrowserViewModel.ConsoleLogEntry(level, msg))
                             if (consoleLogs.size > 200) {
@@ -1864,11 +1872,17 @@ private fun BrowserViewModel.handleRequestHandoff(message: Any, sender: WebExten
  * Handles REQUEST_DOWNLOAD directly from the Quetta overlay without opening the player.
  */
 private fun BrowserViewModel.handleRequestDownload(message: Any, sender: WebExtension.MessageSender? = null) {
-    val rawUrl = if (message is org.json.JSONObject) {
+    val rawUrl = (if (message is org.json.JSONObject) {
         if (message.has("url")) message.getString("url") else null
     } else {
         (message as? Map<*, *>)?.get("url") as? String
-    } ?: ""
+    } ?: "").trim()
+
+    val lowerRawUrl = rawUrl.lowercase()
+    if (!lowerRawUrl.startsWith("http://") && !lowerRawUrl.startsWith("https://") && !lowerRawUrl.startsWith("blob:")) {
+        Log.w(TAG, "🛡️ Rejected REQUEST_DOWNLOAD with unsupported scheme: $rawUrl")
+        return
+    }
 
     val pageUrl = (if (message is org.json.JSONObject) {
         if (message.has("pageUrl")) message.getString("pageUrl") else null
@@ -1966,7 +1980,7 @@ private fun BrowserViewModel.handleRequestDownload(message: Any, sender: WebExte
             viewModelScope.launch(Dispatchers.Main) {
                 try {
                     val suggestedName = if (title.isNotBlank() && title != "Video") {
-                        val clean = title.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
+                        val clean = SecurityPolicy.sanitizeFilename(title.replace(Regex("[^a-zA-Z0-9._ -]"), "_"))
                         val ext = when (mediaType) {
                             MediaInterceptor.MediaType.HLS -> ".mp4"
                             MediaInterceptor.MediaType.DASH -> ".mp4"
@@ -2015,14 +2029,15 @@ private fun BrowserViewModel.handleRequestDownload(message: Any, sender: WebExte
  * making it reliable for the Quetta-style download button on video elements.
  */
 private fun BrowserViewModel.handleSiteDownloadRequest(message: Any, sender: WebExtension.MessageSender? = null) {
-    val rawUrl = if (message is org.json.JSONObject) {
+    val rawUrl = (if (message is org.json.JSONObject) {
         if (message.has("url")) message.getString("url") else null
     } else {
         (message as? Map<*, *>)?.get("url") as? String
-    } ?: ""
+    } ?: "").trim()
 
-    if (rawUrl.isBlank()) {
-        Log.w(TAG, "📥 SITE_DOWNLOAD_REQUEST ignored — no URL provided")
+    val lowerRawUrl = rawUrl.lowercase()
+    if (!lowerRawUrl.startsWith("http://") && !lowerRawUrl.startsWith("https://")) {
+        Log.w(TAG, "🛡️ SITE_DOWNLOAD_REQUEST ignored — unsupported URI scheme: $rawUrl")
         return
     }
 

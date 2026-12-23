@@ -93,9 +93,19 @@ fun BrowserViewModel.clearSavedPasswordsSince(cutoffTime: Long) {
     }
 }
 
+internal fun isDomainMatchForAutofill(tabHostRaw: String, savedDomainRaw: String): Boolean {
+    val tabHost = SecurityPolicy.extractEffectiveHost(tabHostRaw).removePrefix("www.")
+    val saved = SecurityPolicy.extractEffectiveHost(savedDomainRaw).removePrefix("www.")
+    if (tabHost.isBlank() || saved.isBlank()) return false
+    if (tabHost == saved) return true
+    if (saved.contains('.') && tabHost.endsWith(".$saved")) return true
+    if (tabHost.contains('.') && saved.endsWith(".$tabHost")) return true
+    return false
+}
+
 fun BrowserViewModel.getPasswordsForDomain(domain: String): List<BrowserViewModel.SavedPassword> {
     if (!isOmniPasswordManagerEnabled) return emptyList()
-    return savedPasswords.filter { it.domain.contains(domain, ignoreCase = true) || domain.contains(it.domain, ignoreCase = true) }
+    return savedPasswords.filter { isDomainMatchForAutofill(domain, it.domain) }
 }
 
 fun BrowserViewModel.checkAutofillForUrl(url: String) {
@@ -115,10 +125,18 @@ fun BrowserViewModel.checkAutofillForFocus(url: String) {
         return
     }
     try {
-        val host = java.net.URI(url).host ?: ""
-        val domain = host.removePrefix("www.")
-        val matches = savedPasswords.filter {
-            it.domain == domain || domain.contains(it.domain) || it.domain.contains(domain)
+        val parsed = java.net.URI(url)
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            autofillMatches = emptyList()
+            showAutofillBottomSheet = false
+            return
+        }
+        val host = SecurityPolicy.extractEffectiveHost(url).removePrefix("www.")
+        val matches = if (host.isNotBlank()) {
+            savedPasswords.filter { isDomainMatchForAutofill(host, it.domain) }
+        } else {
+            emptyList()
         }
         autofillMatches = matches
         if (matches.isNotEmpty() && (autofillProviderMode == BrowserViewModel.AutofillProviderMode.OMNI_VAULT || autofillProviderMode == BrowserViewModel.AutofillProviderMode.BOTH)) {
@@ -152,13 +170,29 @@ fun BrowserViewModel.dismissAutofill() {
 }
 
 fun BrowserViewModel.autofillCredential(credential: BrowserViewModel.SavedPassword) {
+    val activeId = activeTabId ?: return
+    val activeTab = tabs.find { it.id == activeId } ?: return
+    val tabUrl = activeTab.url.takeIf { it.isNotBlank() && it != "about:blank" } ?: currentUrl
+    val lowerUrl = tabUrl.lowercase().trim()
+    if (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://")) {
+        Log.w(TAG, "🛡️ Blocked autofill on non-HTTP(S) origin: $tabUrl")
+        return
+    }
+    val activeHost = SecurityPolicy.extractEffectiveHost(tabUrl).removePrefix("www.")
+    if (!isDomainMatchForAutofill(activeHost, credential.domain)) {
+        Log.w(TAG, "🛡️ Blocked autofill due to origin mismatch: activeHost='$activeHost', credentialDomain='${credential.domain}'")
+        return
+    }
+
     autofillLastUsed = credential
     autofillWasPerformed = true
     showAutofillBottomSheet = false
-    val activeId = activeTabId ?: return
-    val activeTab = tabs.find { it.id == activeId } ?: return
-    val userEscaped = credential.username.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
-    val passEscaped = credential.password.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
+    val userJsonLiteral = org.json.JSONObject.quote(credential.username)
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    val passJsonLiteral = org.json.JSONObject.quote(credential.password)
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
 
     val js = """
         (function() {
@@ -218,8 +252,8 @@ fun BrowserViewModel.autofillCredential(credential: BrowserViewModel.SavedPasswo
                 });
             }
 
-            if (userInput) setVal(userInput, '$userEscaped');
-            if (passInput) setVal(passInput, '$passEscaped');
+            if (userInput) setVal(userInput, $userJsonLiteral);
+            if (passInput) setVal(passInput, $passJsonLiteral);
         })();
     """.trimIndent()
 

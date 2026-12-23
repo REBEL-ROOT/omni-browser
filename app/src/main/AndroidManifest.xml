@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- WebRTC Permissions for in-browser video/audio conferencing -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -124,6 +126,28 @@
         <package android:name="com.zhiliaoapp.musically" />                <!-- TikTok -->
         <package android:name="com.ss.android.ugc.trill" />                <!-- TikTok -->
 
+
+        <!-- For Web3 / Crypto wallet schemes (WalletConnect, MetaMask, Phantom, Trust Wallet, etc.) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="wc" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="ethereum" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="solana" />
+        </intent>
+        <package android:name="io.metamask" />
+        <package android:name="com.wallet.crypto.trustapp" />
+        <package android:name="app.phantom" />
+        <package android:name="com.coinbase.android" />
+        <package android:name="org.toshi" />
 
         <!-- For intent:// scheme links (payment gateways like Razorpay, PayU) -->
         <intent>

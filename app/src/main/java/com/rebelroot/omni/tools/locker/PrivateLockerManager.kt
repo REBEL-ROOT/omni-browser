@@ -179,10 +179,14 @@ class PrivateLockerManager(private val context: Context) {
     }
 
     /**
-     * Decrypts a secure file and temporarily copies it to cache directory to open via external intent (e.g., pdf reader)
+     * Decrypts a secure file and temporarily copies it to an isolated cache subdirectory to open via external intent (e.g., pdf reader)
      */
     fun decryptToCacheFile(secureId: String, displayName: String): File {
-        val cacheFile = File(context.cacheDir, displayName)
+        val safeName = com.rebelroot.omni.browser.SecurityPolicy.sanitizeFilename(displayName)
+        val decryptedDir = File(context.cacheDir, "locker_decrypted").apply {
+            if (!exists()) mkdirs()
+        }
+        val cacheFile = File(decryptedDir, safeName)
         if (cacheFile.exists()) cacheFile.delete()
 
         decryptFileStream(secureId).use { input ->
@@ -200,10 +204,15 @@ class PrivateLockerManager(private val context: Context) {
         try {
             val fileRecord = database.fileDao().getFileById(secureId)
             fileRecord?.let {
-                val cacheFile = File(context.cacheDir, it.displayName)
-                if (cacheFile.exists()) {
-                    cacheFile.delete()
-                    Log.d(TAG, "Deleted decrypted cache file on deletion: ${it.displayName}")
+                val safeName = com.rebelroot.omni.browser.SecurityPolicy.sanitizeFilename(it.displayName)
+                val isolatedFile = File(File(context.cacheDir, "locker_decrypted"), safeName)
+                if (isolatedFile.exists()) {
+                    isolatedFile.delete()
+                }
+                val legacyCacheFile = File(context.cacheDir, safeName)
+                if (legacyCacheFile.exists()) {
+                    legacyCacheFile.delete()
+                    Log.d(TAG, "Deleted decrypted cache file on deletion: $safeName")
                 }
             }
             val targetFile = getFileLocation(secureId)
@@ -239,12 +248,17 @@ class PrivateLockerManager(private val context: Context) {
      */
     suspend fun clearDecryptedCache() {
         try {
+            val decryptedDir = File(context.cacheDir, "locker_decrypted")
+            if (decryptedDir.exists()) {
+                decryptedDir.deleteRecursively()
+            }
             val files = database.fileDao().getAllFilesList()
             for (fileRecord in files) {
-                val cacheFile = File(context.cacheDir, fileRecord.displayName)
+                val safeName = com.rebelroot.omni.browser.SecurityPolicy.sanitizeFilename(fileRecord.displayName)
+                val cacheFile = File(context.cacheDir, safeName)
                 if (cacheFile.exists()) {
                     cacheFile.delete()
-                    Log.d(TAG, "Cleared cached decrypted file: ${fileRecord.displayName}")
+                    Log.d(TAG, "Cleared cached decrypted file: $safeName")
                 }
             }
         } catch (e: Exception) {

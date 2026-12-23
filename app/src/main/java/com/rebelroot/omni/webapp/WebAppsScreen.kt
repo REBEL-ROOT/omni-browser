@@ -406,6 +406,9 @@ fun WebAppsScreen(
                                 app = app,
                                 onLaunch = {
                                     webAppsViewModel.recordLaunch(app.id)
+                                    browserViewModel.isPwaMode = true
+                                    browserViewModel.pwaAppId = app.id
+                                    browserViewModel.pwaAppName = app.name
                                     onOpenUrl(app.url)
                                 },
                                 onPinShortcut = {

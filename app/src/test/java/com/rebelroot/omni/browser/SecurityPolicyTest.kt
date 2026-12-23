@@ -428,4 +428,23 @@ class SecurityPolicyTest {
             SecurityPolicy.shouldDenyBlockedSubNavigation(false, false, false, "", true)
         )
     }
+
+    // ── Autofill Origin Matching Hardening ──────────────────────────────────
+
+    @Test
+    fun autofillDomainMatch_exactAndSubdomains_allowed() {
+        assertTrue(isDomainMatchForAutofill("github.com", "github.com"))
+        assertTrue(isDomainMatchForAutofill("gist.github.com", "github.com"))
+        assertTrue(isDomainMatchForAutofill("www.github.com", "github.com"))
+        assertTrue(isDomainMatchForAutofill("google.com", "accounts.google.com"))
+    }
+
+    @Test
+    fun autofillDomainMatch_spoofedDomains_rejected() {
+        assertFalse(isDomainMatchForAutofill("evil-github.com", "github.com"))
+        assertFalse(isDomainMatchForAutofill("github.com.evil.com", "github.com"))
+        assertFalse(isDomainMatchForAutofill("mygithub.com", "github.com"))
+        assertFalse(isDomainMatchForAutofill("", "github.com"))
+        assertFalse(isDomainMatchForAutofill("github.com", ""))
+    }
 }

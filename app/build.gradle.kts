@@ -7,8 +7,8 @@ plugins {
 }
 
 // Single version code for all flavors (Play Store upload).
-val baseVersionCode = 2057
-val baseVersionName = "1.3.6.1"
+val baseVersionCode = 2058
+val baseVersionName = "1.3.7.0"
 
 android {
     namespace = "com.rebelroot.omni"
@@ -238,7 +238,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
 
     // === Mozilla GeckoView Engine (Architecture-specific) ===
-    val geckoviewVersion = "154.0.20260824154132"
+    val geckoviewVersion = "162.0.20261214154921"
 
     // Universal flavor: single artifact (avoids capability collision between ABIs)
     "universalImplementation"("org.mozilla.geckoview:geckoview:$geckoviewVersion")

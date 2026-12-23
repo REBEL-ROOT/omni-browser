@@ -29,6 +29,10 @@ import androidx.annotation.Keep
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -59,6 +63,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rebelroot.omni.browser.BrowserScreen
@@ -259,6 +264,25 @@ class MainActivity : FragmentActivity() {
             browserViewModel.handleExtensionShortcutLaunch(extensionShortcutId, this)
         }
 
+        // Web App / PWA launch detection
+        val pwaAppId = intent?.getStringExtra("extra_web_app_id")
+        if (!pwaAppId.isNullOrBlank()) {
+            android.util.Log.i("MainActivity", "📱 PWA standalone launch detected: id=$pwaAppId")
+            browserViewModel.isPwaMode = true
+            browserViewModel.pwaAppId = pwaAppId
+            // Optionally load app name from DB asynchronously if available
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val app = com.rebelroot.omni.webapp.WebAppDatabase.getDatabase(applicationContext).webAppDao().getById(pwaAppId)
+                    if (app != null) {
+                        withContext(Dispatchers.Main) {
+                            browserViewModel.pwaAppName = app.name
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
         setContent {
             val context = LocalContext.current
             val currentLanguage = browserViewModel.selectedLanguageCode
@@ -312,16 +336,28 @@ class MainActivity : FragmentActivity() {
                 androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides this@MainActivity
             ) {
                 OmniTheme(
-                    darkTheme = effectiveDarkTheme,
+                    darkTheme = effectiveDarkTheme || browserViewModel.isIncognitoMode,
                     accentTheme = browserViewModel.selectedAccentTheme,
-                    amoledMode = effectiveAmoledMode,
-                    creamyMode = effectiveCreamyMode,
-                    dynamicColor = browserViewModel.isDynamicColorEnabled
+                    amoledMode = effectiveAmoledMode && !browserViewModel.isIncognitoMode,
+                    creamyMode = effectiveCreamyMode && !browserViewModel.isIncognitoMode,
+                    dynamicColor = browserViewModel.isDynamicColorEnabled && !browserViewModel.isIncognitoMode
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         val navController = rememberNavController()
+                        val navBackStackEntry by navController.currentBackStackEntryAsState()
+                        val currentRoute = navBackStackEntry?.destination?.route
+                        val isSensitiveScreen = browserViewModel.isIncognitoMode ||
+                            currentRoute == "locker" ||
+                            currentRoute == "password_manager"
+                        LaunchedEffect(isSensitiveScreen) {
+                            if (isSensitiveScreen) {
+                                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                            } else {
+                                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                            }
+                        }
 
                     // Ensure GeckoRuntime and engines are loaded immediately on app start.
                     // Guarded with try-catch so a Gecko init failure does not crash the
@@ -899,6 +935,24 @@ class MainActivity : FragmentActivity() {
         if (!extensionShortcutId.isNullOrBlank()) {
             android.util.Log.i("MainActivity", "📌 Extension shortcut launch: $extensionShortcutId")
             browserViewModel.handleExtensionShortcutLaunch(extensionShortcutId, this)
+        }
+
+        // Web App / PWA launch detection
+        val pwaAppId = intent.getStringExtra("extra_web_app_id")
+        if (!pwaAppId.isNullOrBlank()) {
+            android.util.Log.i("MainActivity", "📱 PWA standalone launch detected onNewIntent: id=$pwaAppId")
+            browserViewModel.isPwaMode = true
+            browserViewModel.pwaAppId = pwaAppId
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    val app = com.rebelroot.omni.webapp.WebAppDatabase.getDatabase(applicationContext).webAppDao().getById(pwaAppId)
+                    if (app != null) {
+                        withContext(Dispatchers.Main) {
+                            browserViewModel.pwaAppName = app.name
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         val intentUrl = IntentUrlParser.parseIntent(intent, this)

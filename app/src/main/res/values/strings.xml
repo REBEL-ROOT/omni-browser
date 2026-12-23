@@ -420,6 +420,17 @@
     <string name="privacy_cat_retargeting_tracker">Retargeting Ad Tracker</string>
     <string name="home_trackers_blocked">Trackers Blocked</string>
     <string name="home_data_saved">Data Saved</string>
+    <string name="home_seasonal_snow">Seasonal Celebration</string>
+    <string name="home_seasonal_snow_desc">Subtle snowfall &amp; festive logo accent during holidays</string>
+    <string name="shield_status_protected">Omni Shield</string>
+    <string name="shield_status_partial">Partial Protection</string>
+    <string name="shield_status_paused">Shields Paused</string>
+    <string name="shield_time_saved">Time Saved</string>
+    <string name="shield_blocked_label">Blocked</string>
+    <string name="shield_saved_label">Saved</string>
+    <string name="shield_update_filters">Update Filters</string>
+    <string name="shield_reset_stats">Reset Stats</string>
+    <string name="shield_empty_state">Browse freely — blocked ads and trackers will appear here as you visit sites.</string>
     <string name="channel_downloads_name">Background Downloads</string>
     <string name="channel_downloads_desc">Displays download progress for offline media files</string>
     <string name="menu_open_in_browser">Open in Browser</string>

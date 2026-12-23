@@ -130,6 +130,21 @@
       </button>
     </div>
     <input type="file" id="file-html-input" accept=".html,.htm" style="display: none;">
+
+  <!-- PASSWORDS OVER WI-FI -->
+  <div class="section-header">
+    <span class="section-label">Passwords over Wi-Fi</span>
+  </div>
+  <section class="hub-container">
+    <p class="guide-text" style="padding: 0 4px 8px;">On your phone: Omni Browser &gt; Password Manager &gt; copy the transfer code. Paste it here, then send a password CSV exported from your browser, or fetch the phone's saved passwords.</p>
+    <input type="text" id="input-password-code" placeholder="Paste the phone's transfer code"
+      style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;font-family:ui-monospace,Menlo,monospace;" />
+    <div class="modal-cta-row" style="margin-top:8px;">
+      <button id="btn-send-passwords" class="btn btn-tonal flex-grow">Send CSV to phone</button>
+      <button id="btn-fetch-passwords" class="btn btn-filled flex-grow">Get passwords</button>
+    </div>
+    <input type="file" id="input-passwords-csv" accept=".csv,text/csv" style="display: none;">
+  </section>
   </section>
 
   <!-- METRICS & LIVE DATA -->
@@ -336,6 +351,15 @@
           </button>
           <button id="btn-submit-pair" class="btn btn-filled flex-grow">Verify &amp; Link</button>
         </div>
+        <div class="modal-cta-row">
+          <button id="btn-discover-phone" class="btn btn-tonal full-width" title="Scan your Wi-Fi network for the Omni app">
+            <svg class="icon-svg btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <span>Find phone on Wi-Fi</span>
+          </button>
+        </div>
       </div>
 
       <!-- VIEW: QR CODE -->
@@ -379,6 +403,6 @@
     </div>
   </div>
 
-  <script type="module" src="../../dist/popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

@@ -936,15 +936,24 @@ class StreamDownloadEngine(
             val buffer = ByteArray(65536)
             var count = 0
             var totalBytes = if (appendMode) existingBytes else 0L
+            var lastUiUpdateMs = 0L
 
             while (isActive && input.read(buffer).also { count = it } != -1) {
                 totalBytes += count
                 output.write(buffer, 0, count)
-                val percent = if (totalLength > 0) ((totalBytes * 100) / totalLength).toInt() else -1
-                progressFlow.value = DownloadProgress.Downloading(percent, totalBytes)
-                _jobs.update { list ->
-                    list.map { if (it.id == jobId) it.copy(bytesDownloaded = totalBytes) else it }
+                val now = System.currentTimeMillis()
+                if (now - lastUiUpdateMs >= 200L) {
+                    lastUiUpdateMs = now
+                    val percent = if (totalLength > 0) ((totalBytes * 100) / totalLength).toInt() else -1
+                    progressFlow.value = DownloadProgress.Downloading(percent, totalBytes)
+                    _jobs.update { list ->
+                        list.map { if (it.id == jobId) it.copy(bytesDownloaded = totalBytes) else it }
+                    }
                 }
+            }
+            if (isActive && totalLength > 0) {
+                val finalPercent = ((totalBytes * 100) / totalLength).toInt().coerceIn(0, 100)
+                progressFlow.value = DownloadProgress.Downloading(finalPercent, totalBytes)
             }
 
             output.flush()
@@ -1638,10 +1647,14 @@ class StreamDownloadEngine(
         val currentHeaders = headers.toMutableMap()
         while (redirects < maxRedirects) {
             val url = URL(currentUrl)
+            val currentScheme = url.protocol.lowercase()
+            if (currentScheme != "http" && currentScheme != "https") {
+                throw SecurityException("Unsupported download protocol: $currentScheme")
+            }
             val currentConn = url.openConnection() as HttpURLConnection
             currentConn.instanceFollowRedirects = false // Manual handling to support protocol changes (http <-> https)
-            currentConn.connectTimeout = 15000
-            currentConn.readTimeout = 30000
+            currentConn.connectTimeout = 25000
+            currentConn.readTimeout = 60000
             
             // Set headers
             currentHeaders.forEach { (key, value) ->
@@ -1656,21 +1669,40 @@ class StreamDownloadEngine(
                 status == HttpURLConnection.HTTP_SEE_OTHER ||
                 status == 307 || status == 308
             ) {
-                val setCookie = currentConn.getHeaderField("Set-Cookie")
-                val cookieVal = setCookie?.substringBefore(";")?.trim()
-                if (!cookieVal.isNullOrBlank()) {
-                    val existing = currentHeaders["Cookie"]
-                    currentHeaders["Cookie"] = if (existing.isNullOrBlank()) cookieVal else "$existing; $cookieVal"
-                }
-
                 var newUrl = currentConn.getHeaderField("Location")
-                currentConn.disconnect()
                 if (newUrl != null) {
                     // Handle relative redirect URLs
-                    if (!newUrl.startsWith("http://") && !newUrl.startsWith("https://")) {
-                        val base = URL(currentUrl)
-                        newUrl = URL(base, newUrl).toString()
+                    if (!newUrl.startsWith("http://", ignoreCase = true) && !newUrl.startsWith("https://", ignoreCase = true)) {
+                        newUrl = URL(url, newUrl).toString()
                     }
+                    val targetUrl = URL(newUrl)
+                    val targetScheme = targetUrl.protocol.lowercase()
+                    if (targetScheme != "http" && targetScheme != "https") {
+                        currentConn.disconnect()
+                        throw SecurityException("Blocked redirect to unsupported protocol: $targetScheme")
+                    }
+                    val sameOrigin = targetUrl.host.equals(url.host, ignoreCase = true) &&
+                        (targetScheme == currentScheme || targetScheme == "https")
+                    if (sameOrigin) {
+                        val setCookie = currentConn.getHeaderField("Set-Cookie")
+                        val cookieVal = setCookie?.substringBefore(";")?.trim()
+                        if (!cookieVal.isNullOrBlank()) {
+                            val existing = currentHeaders["Cookie"]
+                            currentHeaders["Cookie"] = if (existing.isNullOrBlank()) cookieVal else "$existing; $cookieVal"
+                        }
+                    } else {
+                        // Never leak session cookies or auth headers across cross-origin or HTTPS->HTTP redirects
+                        currentHeaders.keys.removeAll {
+                            it.equals("Cookie", ignoreCase = true) ||
+                                it.equals("Authorization", ignoreCase = true) ||
+                                it.equals("Proxy-Authorization", ignoreCase = true)
+                        }
+                        if (currentHeaders.keys.any { it.equals("Referer", ignoreCase = true) }) {
+                            currentHeaders.keys.removeAll { it.equals("Referer", ignoreCase = true) }
+                            currentHeaders["Referer"] = "${url.protocol}://${url.host}/"
+                        }
+                    }
+                    currentConn.disconnect()
                     currentUrl = newUrl
                     redirects++
                 } else {
