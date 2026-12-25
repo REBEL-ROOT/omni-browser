@@ -33,6 +33,16 @@
   </a>
 </div>
 
+<br />
+
+<div align="center">
+  <a href="https://www.youtube.com/watch?v=5iy2qFk2g50" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.youtube.com/vi/5iy2qFk2g50/maxresdefault.jpg" alt="Watch Omni Browser on YouTube" width="720" />
+  </a>
+  <br />
+  <sub>▶️ <a href="https://www.youtube.com/watch?v=5iy2qFk2g50"><strong>Watch the Omni Browser Video on YouTube</strong></a></sub>
+</div>
+
 ---
 
 > [!CAUTION]
